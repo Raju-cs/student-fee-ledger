@@ -8,9 +8,10 @@ import type { Program, Student } from '../types';
 
 export default function AdmissionPage() {
   const navigate = useNavigate();
-  const { branch } = useBranch();
+  const { branches } = useBranch();
 
   const [programs, setPrograms] = useState<Program[]>([]);
+  const [branchId, setBranchId] = useState(0);
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');
   const [programId, setProgramId] = useState(0);
@@ -33,14 +34,14 @@ export default function AdmissionPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!branch) return setError('Please select a branch first.');
+    if (!branchId) return setError('Please select the admission branch.');
     setSaving(true);
     setError('');
     try {
       const student = await api.post<Student>('/students', {
         name,
         mobile,
-        branchId: branch.id,
+        branchId,
         programId,
         courseIds,
         discountPercent: Number(discount) || 0,
@@ -56,12 +57,25 @@ export default function AdmissionPage() {
   return (
     <>
       <Typography variant="h5" mb={2}>
-        New Admission {branch && `(${branch.name})`}
+        New Admission
       </Typography>
 
       <Paper sx={{ p: 2, maxWidth: 500 }}>
         <form onSubmit={handleSubmit}>
           <Stack gap={2}>
+            <TextField
+              select
+              label="Admission branch"
+              value={branchId || ''}
+              onChange={(e) => setBranchId(Number(e.target.value))}
+              required
+            >
+              {branches.map((b) => (
+                <MenuItem key={b.id} value={b.id}>
+                  {b.code} - {b.name}
+                </MenuItem>
+              ))}
+            </TextField>
             <TextField label="Student name" value={name} onChange={(e) => setName(e.target.value)} required />
             <TextField label="Mobile" placeholder="01712345678" value={mobile} onChange={(e) => setMobile(e.target.value)} required />
             <TextField
