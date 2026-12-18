@@ -1,6 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { AppBar, Box, Button, Container, MenuItem, TextField, Toolbar, Typography } from '@mui/material';
-import { useBranch } from './BranchContext';
+import { AppBar, Button, Container, Toolbar, Typography } from '@mui/material';
 
 const links = [
   { to: '/students', label: 'Students' },
@@ -10,8 +9,6 @@ const links = [
 ];
 
 export default function Layout() {
-  const { branches, branch, setBranchId } = useBranch();
-
   return (
     <>
       <AppBar position="static">
@@ -30,21 +27,6 @@ export default function Layout() {
               {l.label}
             </Button>
           ))}
-          <Box sx={{ flexGrow: 1 }} />
-          <Typography>Branch:</Typography>
-          <TextField
-            select
-            size="small"
-            value={branch?.id ?? ''}
-            onChange={(e) => setBranchId(Number(e.target.value))}
-            sx={{ minWidth: 180, bgcolor: 'white', borderRadius: 1 }}
-          >
-            {branches.map((b) => (
-              <MenuItem key={b.id} value={b.id}>
-                {b.code} - {b.name}
-              </MenuItem>
-            ))}
-          </TextField>
         </Toolbar>
       </AppBar>
       <Container sx={{ py: 3 }}>
