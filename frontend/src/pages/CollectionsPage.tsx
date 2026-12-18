@@ -18,13 +18,13 @@ import { formatDateTime, taka, todayInDhaka } from '../utils';
 import type { DailyCollection } from '../types';
 
 export default function CollectionsPage() {
-  const { branches, branch } = useBranch();
+  const { branches } = useBranch();
   const [branchId, setBranchId] = useState(0);
   const [date, setDate] = useState(todayInDhaka());
   const [report, setReport] = useState<DailyCollection | null>(null);
   const [error, setError] = useState('');
 
-  const selectedId = branchId || branch?.id || 0;
+  const selectedId = branchId || branches[0]?.id || 0;
 
   useEffect(() => {
     if (!selectedId || !date) return;

@@ -10,11 +10,11 @@ Priority order throughout: **financial correctness → clarity for cashiers → 
 | Mobile numbers | Bangladeshi mobiles only, normalised to `01XXXXXXXXX` (`+880…` and `880…` accepted). Not unique: siblings or re-admissions may share a number. |
 | Course fees | Whole taka, 1 to 10,000,000. Zero-fee courses are not allowed. |
 | Courses | `POST /programs` creates the program together with its courses. The schema (`program_courses`) would allow sharing a course between programs, but the API does not expose it. |
-| Admission branch | The cashier's selected branch is recorded as the admitting branch. Payments can be taken at any branch. |
+| Admission branch | Chosen on the admission form and recorded as the admitting branch. Payments can be taken at any branch; the collecting branch is chosen on the payment form. |
 | Backdated payments | `receivedAt` is optional and may be in the past (cash received earlier and entered later). It may not be in the future. A backdated payment does appear in that earlier day's report, because that is when the money was received. |
-| Reversal branch | The reversal is reported under the **original payment's branch**. The branch the cashier had selected is stored separately (`performed_at_branch_id`) for audit only. |
+| Reversal branch | The reversal is reported under the **original payment's branch**. The API also accepts an optional `branchId` for where the reversal was performed (`performed_at_branch_id`, audit only); the UI does not send it. |
 | Deletion / editing | Branches, programs, courses and students are never deleted. Payments and reversals are never edited. |
-| Auth | None, per the brief. The branch dropdown is a working-context selector, not a security boundary. |
+| Auth | None, per the brief. The branch dropdowns on the forms are a convenience, not a security boundary. |
 
 ## 2. Money and rounding
 
@@ -161,8 +161,8 @@ simultaneously.
 - **API**: thin controllers; a single `IExceptionHandler` maps exceptions to problem details
   (400 / 404 / 409 / 422).
 - **Frontend**: kept deliberately plain. One file per screen, data loaded with `fetch` in
-  `useEffect`, a small API helper that shows the server's error message, a branch context
-  (saved in localStorage). No state library: the screens are
+  `useEffect`, a small API helper that shows the server's error message, a shared branch
+  list (each form has its own branch dropdown). No state library: the screens are
   simple forms and tables, and reloading after each change is enough.
 
 ## 10. What I would add for production

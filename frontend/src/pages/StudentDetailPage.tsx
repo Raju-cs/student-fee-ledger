@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogTitle,
   Grid2 as Grid,
+  MenuItem,
   Paper,
   Stack,
   Table,
@@ -25,11 +26,12 @@ import type { Payment, Receipt, Student } from '../types';
 
 export default function StudentDetailPage() {
   const { id } = useParams();
-  const { branch } = useBranch();
+  const { branches } = useBranch();
   const [student, setStudent] = useState<Student | null>(null);
   const [loadError, setLoadError] = useState('');
 
   // payment form
+  const [branchId, setBranchId] = useState(0);
   const [amount, setAmount] = useState('');
   const [paymentKey, setPaymentKey] = useState(newKey);
   const [paying, setPaying] = useState(false);
@@ -53,13 +55,13 @@ export default function StudentDetailPage() {
 
   async function handlePay(e: React.FormEvent) {
     e.preventDefault();
-    if (!branch) return;
+    if (!branchId) return setPayError('Please select the branch collecting this payment.');
     setPaying(true);
     setPayError('');
     try {
       const receipt = await api.post<Receipt>(
         `/students/${id}/payments`,
-        { branchId: branch.id, amount: Number(amount) },
+        { branchId, amount: Number(amount) },
         { 'Idempotency-Key': paymentKey },
       );
       setLastReceipt(receipt);
@@ -79,7 +81,7 @@ export default function StudentDetailPage() {
     if (!reversing) return;
     setReverseError('');
     try {
-      await api.post(`/payments/${reversing.id}/reversal`, { reason, branchId: branch?.id }, { 'Idempotency-Key': reverseKey });
+      await api.post(`/payments/${reversing.id}/reversal`, { reason }, { 'Idempotency-Key': reverseKey });
       closeReverse();
       load();
     } catch (err) {
@@ -210,18 +212,36 @@ export default function StudentDetailPage() {
             ) : (
               <form onSubmit={handlePay}>
                 <Stack gap={2}>
-                  <Typography variant="body2">Branch: {branch?.name ?? '-'}</Typography>
+                  <TextField
+                    select
+                    label="Collecting branch"
+                    value={branchId || ''}
+                    onChange={(e) => {
+                      setBranchId(Number(e.target.value));
+                      setPaymentKey(newKey()); // a different payment, so a new key
+                    }}
+                    required
+                  >
+                    {branches.map((b) => (
+                      <MenuItem key={b.id} value={b.id}>
+                        {b.code} - {b.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
                   <TextField
                     label="Amount"
                     type="number"
                     value={amount}
-                    onChange={(e) => setAmount(e.target.value)}
+                    onChange={(e) => {
+                      setAmount(e.target.value);
+                      setPaymentKey(newKey());
+                    }}
                     helperText={`Due: ${taka(student.due)}`}
                     required
                     slotProps={{ htmlInput: { min: 1, max: student.due, step: 1 } }}
                   />
                   {payError && <Alert severity="error">{payError}</Alert>}
-                  <Button type="submit" variant="contained" disabled={paying || !branch}>
+                  <Button type="submit" variant="contained" disabled={paying || !branchId}>
                     {paying ? 'Saving...' : 'Receive'}
                   </Button>
                 </Stack>

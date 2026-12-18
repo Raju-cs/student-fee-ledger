@@ -201,13 +201,15 @@ curl -X POST localhost:8080/students/1/payments \
 
 ## 6. Using the app
 
-1. Pick your **working branch** in the header. There is no login; payments are recorded
-   against this branch.
-2. **Setup:** add branches and programs with courses; edit course fees.
-3. **New admission:** enter name and mobile, choose a program, courses and discount. The backend
-   calculates the discount and payable amount when the student is saved.
-4. **Student page:** see the locked-in course fees, receive a payment (the receipt number
-   is shown after saving), or reverse a payment with a reason.
+There is no login. Each form has its own branch dropdown.
+
+1. **Setup:** add branches and programs with courses; edit course fees.
+2. **New admission:** choose the admission branch, enter name and mobile, choose a program,
+   courses and discount. The backend calculates the discount and payable amount when the
+   student is saved.
+3. **Students:** search by name or mobile and filter by branch (or show all branches).
+4. **Student page:** see the locked-in course fees, receive a payment at the branch you choose
+   (the receipt number is shown after saving), or reverse a payment with a reason.
 5. **Daily collection:** choose a branch and date to see payments, reversals and net movement.
 
 ## 7. Repository layout
@@ -242,3 +244,4 @@ The project was built in small, feature-scoped steps; `git log` shows each one.
 10. Documentation: README, DECISIONS, AI_USAGE
 11. Scope cleanup: removed endpoints and UI the brief does not ask for, flattened the frontend
 12. Student list: branch filter (all branches or one branch) and a Branch column
+13. Branch chosen on the admission and payment forms instead of a global header dropdown
