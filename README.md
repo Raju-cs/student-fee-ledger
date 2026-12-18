@@ -7,7 +7,7 @@ daily branch collection reports in Bangladesh time.
 
 - **Backend:** ASP.NET Core Web API (.NET 9), Clean Architecture, EF Core 9, PostgreSQL 16, Redis
 - **Frontend:** React + TypeScript (Vite), Material UI
-- **Tests:** xUnit unit tests + integration tests against a real PostgreSQL (49 tests)
+- **Tests:** xUnit unit tests + integration tests against a real PostgreSQL (50 tests)
 - **Ops:** Docker Compose (PostgreSQL, Redis, **two API instances** behind nginx), load-test tool
 
 Design notes and assumptions are in [DECISIONS.md](DECISIONS.md); how AI was used is in
@@ -125,9 +125,9 @@ What is covered:
 | Idempotency | 5 concurrent submissions with one `Idempotency-Key` ⇒ one payment, 4 replays; same key, different amount ⇒ 409 |
 | Reversals | Reason required; original payment stays visible; due restored; 5 concurrent reversals ⇒ 1 success + 4 × 409; later attempt ⇒ 409 |
 | Immutability | Direct SQL `UPDATE`/`DELETE` on `payments` is rejected by the database |
-| Reports | The assignment's 17/18 December example (controllable clock); Dhaka day boundaries (00:30 Dhaka = previous UTC day); reversal attributed to the original branch; bad date ⇒ 400; unknown branch ⇒ 404 |
+| Reports | The assignment's 17/18 December example (controllable clock); Dhaka day boundaries (00:30 Dhaka = previous UTC day); reversal attributed to the original branch; all-branches report combines every branch; bad date ⇒ 400; unknown branch ⇒ 404 |
 
-Last local run: **49 passed, 0 failed**.
+Last local run: **50 passed, 0 failed**.
 
 ## 4. Load test
 
@@ -184,6 +184,7 @@ details with a machine-readable `code`.
 | POST | `/students/{studentId}/payments` | Receive a payment. Optional `Idempotency-Key` header |
 | POST | `/payments/{paymentId}/reversal` | Reverse a payment (reason required). Optional `Idempotency-Key` |
 | GET | `/branches/{branchId}/collections?date=YYYY-MM-DD` | Daily branch collection (Asia/Dhaka day) |
+| GET | `/collections?date=YYYY-MM-DD` | Daily collection for all branches together, each row with its branch |
 | GET | `/health` | Health check |
 
 Status codes: `400` invalid input · `404` not found · `409` conflict (second reversal, duplicate
@@ -210,7 +211,8 @@ There is no login. Each form has its own branch dropdown.
 3. **Students:** search by name or mobile and filter by branch (or show all branches).
 4. **Student page:** see the locked-in course fees, receive a payment at the branch you choose
    (the receipt number is shown after saving), or reverse a payment with a reason.
-5. **Daily collection:** choose a branch and date to see payments, reversals and net movement.
+5. **Daily collection:** choose All Branches or one branch, and a date, to see payments, reversals
+   and net movement.
 
 ## 7. Repository layout
 
@@ -245,3 +247,4 @@ The project was built in small, feature-scoped steps; `git log` shows each one.
 11. Scope cleanup: removed endpoints and UI the brief does not ask for, flattened the frontend
 12. Student list: branch filter (all branches or one branch) and a Branch column
 13. Branch chosen on the admission and payment forms instead of a global header dropdown
+14. Daily collection: All Branches option with a Branch column

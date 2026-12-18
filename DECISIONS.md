@@ -121,6 +121,8 @@ simultaneously.
 - Business dates use **Asia/Dhaka** (UTC+06:00, no DST since 2009). The zone is resolved by IANA
   or Windows id, with a fixed +06:00 fallback if tz data is missing. Results do not depend on the
   server's or the browser's timezone; the container even runs with `TZ=UTC`.
+- The report can be for one branch or for all branches together (`GET /collections`); the
+  all-branches view uses exactly the same rules and shows each row's branch.
 - A report for date *D* covers the half-open UTC range `[D 00:00 +06, D+1 00:00 +06)`.
 - **Payments** count on their `received_at` date at the collecting branch. **Reversals** count on
   their `reversed_at` date under the original payment's branch. The two are queried

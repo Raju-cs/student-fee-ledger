@@ -78,7 +78,7 @@ export interface Receipt {
 }
 
 export interface DailyCollection {
-  branchName: string;
+  branchName: string | null; // null = all branches
   date: string;
   paymentsTotal: number;
   reversalsTotal: number;
@@ -87,6 +87,7 @@ export interface DailyCollection {
     paymentId: number;
     receiptNumber: string;
     studentName: string;
+    branchName: string;
     amount: number;
     receivedAt: string;
     reversedLater: boolean;
@@ -96,6 +97,7 @@ export interface DailyCollection {
     paymentId: number;
     receiptNumber: string;
     studentName: string;
+    branchName: string;
     amount: number;
     reversedAt: string;
     reason: string;
