@@ -19,23 +19,25 @@ import type { DailyCollection } from '../types';
 
 export default function CollectionsPage() {
   const { branches } = useBranch();
+  // 0 = all branches
   const [branchId, setBranchId] = useState(0);
   const [date, setDate] = useState(todayInDhaka());
   const [report, setReport] = useState<DailyCollection | null>(null);
   const [error, setError] = useState('');
 
-  const selectedId = branchId || branches[0]?.id || 0;
+  const allBranches = branchId === 0;
 
   useEffect(() => {
-    if (!selectedId || !date) return;
+    if (!date) return;
+    const url = allBranches ? `/collections?date=${date}` : `/branches/${branchId}/collections?date=${date}`;
     api
-      .get<DailyCollection>(`/branches/${selectedId}/collections?date=${date}`)
+      .get<DailyCollection>(url)
       .then((r) => {
         setReport(r);
         setError('');
       })
       .catch((err) => setError(errorText(err)));
-  }, [selectedId, date]);
+  }, [branchId, allBranches, date]);
 
   return (
     <>
@@ -48,10 +50,11 @@ export default function CollectionsPage() {
           select
           size="small"
           label="Branch"
-          value={selectedId || ''}
+          value={branchId}
           onChange={(e) => setBranchId(Number(e.target.value))}
           sx={{ width: 200 }}
         >
+          <MenuItem value={0}>All Branches</MenuItem>
           {branches.map((b) => (
             <MenuItem key={b.id} value={b.id}>
               {b.code} - {b.name}
@@ -89,6 +92,7 @@ export default function CollectionsPage() {
                 <TableRow>
                   <TableCell>Time</TableCell>
                   <TableCell>Receipt No</TableCell>
+                  {allBranches && <TableCell>Branch</TableCell>}
                   <TableCell>Student</TableCell>
                   <TableCell align="right">Amount</TableCell>
                 </TableRow>
@@ -101,13 +105,14 @@ export default function CollectionsPage() {
                       {p.receiptNumber}
                       {p.reversedLater && <span style={{ color: '#d32f2f' }}> (reversed later)</span>}
                     </TableCell>
+                    {allBranches && <TableCell>{p.branchName}</TableCell>}
                     <TableCell>{p.studentName}</TableCell>
                     <TableCell align="right">{taka(p.amount)}</TableCell>
                   </TableRow>
                 ))}
                 {report.payments.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={4} align="center">No payments</TableCell>
+                    <TableCell colSpan={allBranches ? 5 : 4} align="center">No payments</TableCell>
                   </TableRow>
                 )}
               </TableBody>
@@ -124,6 +129,7 @@ export default function CollectionsPage() {
                 <TableRow>
                   <TableCell>Time</TableCell>
                   <TableCell>Receipt No</TableCell>
+                  {allBranches && <TableCell>Branch</TableCell>}
                   <TableCell>Student</TableCell>
                   <TableCell>Reason</TableCell>
                   <TableCell align="right">Amount</TableCell>
@@ -134,6 +140,7 @@ export default function CollectionsPage() {
                   <TableRow key={r.reversalId}>
                     <TableCell>{formatDateTime(r.reversedAt)}</TableCell>
                     <TableCell>{r.receiptNumber}</TableCell>
+                    {allBranches && <TableCell>{r.branchName}</TableCell>}
                     <TableCell>{r.studentName}</TableCell>
                     <TableCell>{r.reason}</TableCell>
                     <TableCell align="right">-{taka(r.amount)}</TableCell>
@@ -141,7 +148,7 @@ export default function CollectionsPage() {
                 ))}
                 {report.reversals.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={5} align="center">No reversals</TableCell>
+                    <TableCell colSpan={allBranches ? 6 : 5} align="center">No reversals</TableCell>
                   </TableRow>
                 )}
               </TableBody>
