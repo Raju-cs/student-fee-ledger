@@ -40,39 +40,84 @@ Reset everything: `docker compose down -v`.
 
 ## 2. Running locally without Docker
 
-Prerequisites:
+### Prerequisites
 
-- .NET SDK 9.0+
-- Node.js 20+ (22 recommended)
-- PostgreSQL 14+ running on `localhost:5432`
-- Redis (optional — without it the API falls back to an in-memory cache, which is fine for a
-  single instance)
+| Tool | Version | Check with |
+|---|---|---|
+| .NET SDK | 9.0 or newer | `dotnet --version` |
+| Node.js | 20 or newer (22 recommended) | `node --version` |
+| PostgreSQL | 14 or newer, running on `localhost:5432` | `psql --version` |
+| Redis | optional | without it the API uses an in-memory cache (fine for one instance) |
 
-### Backend
+The API connects with user `postgres` / password `postgres` by default. That user must be
+allowed to create databases. The database `student_fee_ledger` is created and migrated
+automatically the first time the API starts; you do not create it yourself.
+
+### Step 1: start the backend API
 
 ```bash
 cd backend
-# Uses ConnectionStrings:Postgres from appsettings.json by default:
-#   Host=localhost;Port=5432;Database=student_fee_ledger;Username=postgres;Password=postgres
-# Override with an environment variable if needed (PowerShell: $env:ConnectionStrings__Postgres="...")
-export ConnectionStrings__Postgres="Host=localhost;Port=5432;Database=student_fee_ledger;Username=postgres;Password=postgres"
-export ConnectionStrings__Redis="localhost:6379"   # optional
 dotnet run --project StudentFeeLedger.API
 ```
 
-The API listens on **http://localhost:8080** (Swagger at `/swagger`). The database is created and
-migrated on startup.
+Wait for `Now listening on: http://localhost:8080`, then check it:
 
-### Frontend
+| URL | Expected |
+|---|---|
+| http://localhost:8080/health | `Healthy` |
+| http://localhost:8080/swagger | Swagger UI with every endpoint |
+
+On first start the demo data is seeded: branches **01 Dhanmondi, 02 Mirpur, 03 Uttara** and
+two programs. No students are seeded.
+
+If your PostgreSQL user or password is different, set the connection string before
+`dotnet run`:
+
+```powershell
+# Windows PowerShell
+$env:ConnectionStrings__Postgres = "Host=localhost;Port=5432;Database=student_fee_ledger;Username=<user>;Password=<password>"
+$env:ConnectionStrings__Redis = "localhost:6379"   # optional
+```
+
+```bash
+# bash / macOS / Linux
+export ConnectionStrings__Postgres="Host=localhost;Port=5432;Database=student_fee_ledger;Username=<user>;Password=<password>"
+export ConnectionStrings__Redis="localhost:6379"   # optional
+```
+
+### Step 2: start the frontend
+
+In a **second terminal**:
 
 ```bash
 cd frontend
-npm install
+npm install        # first time only
 npm run dev
 ```
 
-Open **http://localhost:5173**. The Vite dev server proxies `/api/*` to `http://localhost:8080`
-(override with `VITE_PROXY_TARGET`).
+Open **http://localhost:5173**. The Vite dev server forwards `/api/*` to `http://localhost:8080`
+(change it with `VITE_PROXY_TARGET`). Keep both terminals open while you use the app; stop
+each with `Ctrl+C`.
+
+### Optional: a second API instance
+
+To try two instances against the same database (as the load test does), start another one on
+port 8081 in a third terminal:
+
+```bash
+cd backend
+dotnet run --project StudentFeeLedger.API -- --urls http://localhost:8081
+```
+
+### Common problems
+
+| Problem | Fix |
+|---|---|
+| `password authentication failed for user "postgres"` | Set `ConnectionStrings__Postgres` with your own user and password (see Step 1). |
+| `Failed to connect to 127.0.0.1:5432` | PostgreSQL is not running. Start its service (Windows: `postgresql-x64-<version>` in Services). |
+| `address already in use` on 8080 or 5173 | Another copy is still running. Stop it, or use `--urls` / a different Vite port. |
+| The app shows "Cannot connect to the server." | The backend is not running on port 8080. Start Step 1 first. |
+| `dotnet test` fails with "file is being used by another process" | Stop the running API (`Ctrl+C`) before running the tests; both use the same build output. |
 
 ### Environment variables
 
@@ -101,17 +146,53 @@ dotnet ef migrations add <Name> -p StudentFeeLedger.Infrastructure -s StudentFee
 
 ## 3. Tests
 
+### Before you run them
+
+- PostgreSQL must be running. The integration tests use a **real PostgreSQL**, not a mock.
+- Stop the API if it is running from `backend/` (it locks the build files).
+- No other setup is needed. Each test class creates its own throwaway database
+  (`sfl_test_<guid>`) and drops it afterwards, so your app data is never touched.
+
+### Backend tests (xUnit)
+
 ```bash
 cd backend
 dotnet test
 ```
 
-Integration tests start the real API in-process (`WebApplicationFactory`) against a **real
-PostgreSQL**. Each test class creates a throwaway database (`sfl_test_<guid>`) and drops it
-afterwards. Set `TEST_POSTGRES` if your server is not `localhost:5432` with `postgres/postgres`.
-(With the Docker stack running: `TEST_POSTGRES="Host=localhost;Port=5433;Username=ledger;Password=ledger"`.)
+Expected result: `Passed! - Failed: 0, Passed: 50`.
 
-What is covered:
+Run only part of the suite:
+
+```bash
+dotnet test --filter "FullyQualifiedName~StudentFeeLedger.Tests.Unit"          # 34 unit tests, no database needed
+dotnet test --filter "FullyQualifiedName~StudentFeeLedger.Tests.Integration"   # 16 integration tests
+dotnet test --filter "FullyQualifiedName~DailyCollectionReportTests"           # one test class
+```
+
+If your PostgreSQL is not `localhost:5432` with `postgres/postgres`, point the tests at it:
+
+```powershell
+$env:TEST_POSTGRES = "Host=localhost;Port=5432;Username=<user>;Password=<password>"   # PowerShell
+```
+
+```bash
+export TEST_POSTGRES="Host=localhost;Port=5432;Username=<user>;Password=<password>"    # bash
+```
+
+(With the Docker stack running: `Host=localhost;Port=5433;Username=ledger;Password=ledger`.)
+
+### Frontend checks
+
+The frontend has no unit tests; its type checks, lint and production build are run with:
+
+```bash
+cd frontend
+npm run lint       # ESLint, expected: no errors or warnings
+npm run build      # TypeScript type check + production build into dist/
+```
+
+### What the backend tests cover
 
 | Area | Tests |
 |---|---|
@@ -138,7 +219,7 @@ the ledgers match the payments the client saw accepted, and every branch's recei
 contiguous from 1.
 
 ```bash
-# Start two instances against the same database (or use docker compose: ports 8080 and 8081)
+# Start two API instances first (section 2, "a second API instance"), or use docker compose: ports 8080 and 8081
 cd loadtest
 dotnet run -c Release -- --targets http://localhost:8080,http://localhost:8081 \
     --branches 5 --students 300 --payments 5000 --concurrency 64
