@@ -7,7 +7,7 @@ daily branch collection reports in Bangladesh time.
 
 - **Backend:** ASP.NET Core Web API (.NET 9), Clean Architecture, EF Core 9, PostgreSQL 16, Redis
 - **Frontend:** React + TypeScript (Vite), Material UI
-- **Tests:** xUnit unit tests + integration tests against a real PostgreSQL (48 tests)
+- **Tests:** xUnit unit tests + integration tests against a real PostgreSQL (49 tests)
 - **Ops:** Docker Compose (PostgreSQL, Redis, **two API instances** behind nginx), load-test tool
 
 Design notes and assumptions are in [DECISIONS.md](DECISIONS.md); how AI was used is in
@@ -117,6 +117,7 @@ What is covered:
 |---|---|
 | Fee math | 30,000 × 15% example; midpoint-away-from-zero rounding; course-wise discount allocation always sums to the total (2,000 random cases); discount validation (0–100, ≤ 2 decimals) |
 | Snapshots | Changing a course fee does not change existing students; new admissions use the new fee |
+| Student list | Branch filter returns only students admitted at that branch; no filter returns all branches |
 | Payments | Partial/full payments; overpayment ⇒ 422; zero/negative ⇒ 400; future `receivedAt` ⇒ 422 |
 | Concurrency | 20 simultaneous payments for one student ⇒ exactly 5 accepted, no overpayment |
 | Multiple instances | 60 concurrent payments split across **two separate API hosts** sharing one database ⇒ receipts 1..60, unique and contiguous |
@@ -126,7 +127,7 @@ What is covered:
 | Immutability | Direct SQL `UPDATE`/`DELETE` on `payments` is rejected by the database |
 | Reports | The assignment's 17/18 December example (controllable clock); Dhaka day boundaries (00:30 Dhaka = previous UTC day); reversal attributed to the original branch; bad date ⇒ 400; unknown branch ⇒ 404 |
 
-Last local run: **48 passed, 0 failed**.
+Last local run: **49 passed, 0 failed**.
 
 ## 4. Load test
 
@@ -178,7 +179,7 @@ details with a machine-readable `code`.
 | GET | `/programs` | Programs, courses and current fees (cached) |
 | PATCH | `/courses/{courseId}` | Update a course fee (`{ "fee": 12000 }`) |
 | POST | `/students` | Admit a student (fees snapshotted) |
-| GET | `/students?search=&hasDue=&page=&pageSize=` | List students with payable / paid / due |
+| GET | `/students?search=&branchId=&hasDue=&page=&pageSize=` | List students with branch, payable / paid / due. `branchId` filters by admission branch |
 | GET | `/students/{studentId}` | Full ledger: snapshot, payments, reversals, due |
 | POST | `/students/{studentId}/payments` | Receive a payment. Optional `Idempotency-Key` header |
 | POST | `/payments/{paymentId}/reversal` | Reverse a payment (reason required). Optional `Idempotency-Key` |
@@ -240,3 +241,4 @@ The project was built in small, feature-scoped steps; `git log` shows each one.
 9. Multi-instance load test with financial invariant checks
 10. Documentation: README, DECISIONS, AI_USAGE
 11. Scope cleanup: removed endpoints and UI the brief does not ask for, flattened the frontend
+12. Student list: branch filter (all branches or one branch) and a Branch column
