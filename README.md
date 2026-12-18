@@ -6,8 +6,8 @@ sequential, gap-free branch receipts, immutable payment history with controlled 
 daily branch collection reports in Bangladesh time.
 
 - **Backend:** ASP.NET Core Web API (.NET 9), Clean Architecture, EF Core 9, PostgreSQL 16, Redis
-- **Frontend:** React + TypeScript (Vite), Material UI, TanStack Query
-- **Tests:** xUnit unit tests + integration tests against a real PostgreSQL (49 tests)
+- **Frontend:** React + TypeScript (Vite), Material UI
+- **Tests:** xUnit unit tests + integration tests against a real PostgreSQL (48 tests)
 - **Ops:** Docker Compose (PostgreSQL, Redis, **two API instances** behind nginx), load-test tool
 
 Design notes and assumptions are in [DECISIONS.md](DECISIONS.md); how AI was used is in
@@ -83,8 +83,6 @@ Open **http://localhost:5173**. The Vite dev server proxies `/api/*` to `http://
 | `Database__ApplyMigrations` | `true` | Apply EF Core migrations at startup |
 | `Database__SeedDemoData` | `true` (appsettings) | Seed demo branches/programs when the DB has no branches |
 | `Urls` | `http://localhost:8080` | Listening address |
-| `InstanceName` | machine name | Returned in the `X-Instance` response header |
-| `Cors__Origins__0..n` | `localhost:5173`, `localhost:3000` | Allowed browser origins (only needed without the proxy) |
 | `VITE_API_BASE_URL` (frontend build) | `/api` | API base URL used by the browser |
 | `TEST_POSTGRES` (tests) | `Host=localhost;Port=5432;Username=postgres;Password=postgres` | Server used by integration tests |
 
@@ -118,7 +116,7 @@ What is covered:
 | Area | Tests |
 |---|---|
 | Fee math | 30,000 × 15% example; midpoint-away-from-zero rounding; course-wise discount allocation always sums to the total (2,000 random cases); discount validation (0–100, ≤ 2 decimals) |
-| Snapshots | Changing a course fee does not change existing students; new admissions use the new fee; stale preview ⇒ 409 |
+| Snapshots | Changing a course fee does not change existing students; new admissions use the new fee |
 | Payments | Partial/full payments; overpayment ⇒ 422; zero/negative ⇒ 400; future `receivedAt` ⇒ 422 |
 | Concurrency | 20 simultaneous payments for one student ⇒ exactly 5 accepted, no overpayment |
 | Multiple instances | 60 concurrent payments split across **two separate API hosts** sharing one database ⇒ receipts 1..60, unique and contiguous |
@@ -128,7 +126,7 @@ What is covered:
 | Immutability | Direct SQL `UPDATE`/`DELETE` on `payments` is rejected by the database |
 | Reports | The assignment's 17/18 December example (controllable clock); Dhaka day boundaries (00:30 Dhaka = previous UTC day); reversal attributed to the original branch; bad date ⇒ 400; unknown branch ⇒ 404 |
 
-Last local run: **49 passed, 0 failed**.
+Last local run: **48 passed, 0 failed**.
 
 ## 4. Load test
 
@@ -180,18 +178,15 @@ details with a machine-readable `code`.
 | GET | `/programs` | Programs, courses and current fees (cached) |
 | PATCH | `/courses/{courseId}` | Update a course fee (`{ "fee": 12000 }`) |
 | POST | `/students` | Admit a student (fees snapshotted) |
-| POST | `/students/quote` | Fee breakdown preview, nothing saved *(extra)* |
 | GET | `/students?search=&hasDue=&page=&pageSize=` | List students with payable / paid / due |
 | GET | `/students/{studentId}` | Full ledger: snapshot, payments, reversals, due |
 | POST | `/students/{studentId}/payments` | Receive a payment. Optional `Idempotency-Key` header |
-| GET | `/payments/{paymentId}` | Receipt *(extra)* |
 | POST | `/payments/{paymentId}/reversal` | Reverse a payment (reason required). Optional `Idempotency-Key` |
 | GET | `/branches/{branchId}/collections?date=YYYY-MM-DD` | Daily branch collection (Asia/Dhaka day) |
-| GET | `/dashboard/summary` | Totals, today per branch, due per program *(extra)* |
 | GET | `/health` | Health check |
 
 Status codes: `400` invalid input · `404` not found · `409` conflict (second reversal, duplicate
-name, reused idempotency key, fees changed since preview) · `422` business rule (overpayment, no
+name, reused idempotency key) · `422` business rule (overpayment, no
 due, future `receivedAt`).
 
 Example:
@@ -208,10 +203,10 @@ curl -X POST localhost:8080/students/1/payments \
 1. Pick your **working branch** in the header. There is no login; payments are recorded
    against this branch.
 2. **Setup:** add branches and programs with courses; edit course fees.
-3. **New admission:** enter name and mobile, choose a program, courses and discount. The fee
-   breakdown is calculated by the backend as you type.
-4. **Student page:** see the locked-in course fees, receive a payment (optionally backdated),
-   print the receipt, or reverse a payment with a reason.
+3. **New admission:** enter name and mobile, choose a program, courses and discount. The backend
+   calculates the discount and payable amount when the student is saved.
+4. **Student page:** see the locked-in course fees, receive a payment (the receipt number
+   is shown after saving), or reverse a payment with a reason.
 5. **Daily collection:** choose a branch and date to see payments, reversals and net movement.
 
 ## 7. Repository layout
@@ -224,8 +219,24 @@ backend/
   StudentFeeLedger.Infrastructure/ EF Core + PostgreSQL, locks, migrations, Redis cache
   StudentFeeLedger.Tests/          Unit + PostgreSQL integration tests
 frontend/
-  src/pages, src/components, src/layouts, src/hooks, src/services, src/types, src/utils
+  src/pages (one file per screen), api.ts, types.ts, utils.ts, BranchContext.tsx, Layout.tsx
 loadtest/                          Multi-instance load test with invariant checks
 docker-compose.yml
 README.md  DECISIONS.md  AI_USAGE.md
 ```
+
+## 8. Development progress
+
+The project was built in small, feature-scoped steps; `git log` shows each one.
+
+1. Scaffold the .NET 9 Clean Architecture solution
+2. Domain model: fee calculator, receipt number format, Dhaka business calendar
+3. EF Core persistence: constraints, row locks, receipt counter, append-only triggers, Redis cache
+4. Use cases: setup, admission fee snapshots, payments, reversals, reports
+5. Thin REST controllers with problem-details error mapping
+6. Unit tests and PostgreSQL integration tests (money rules, concurrency, receipts, reversals, reports)
+7. React + TypeScript + MUI frontend
+8. Docker Compose stack with two API instances behind nginx
+9. Multi-instance load test with financial invariant checks
+10. Documentation: README, DECISIONS, AI_USAGE
+11. Scope cleanup: removed endpoints and UI the brief does not ask for, flattened the frontend

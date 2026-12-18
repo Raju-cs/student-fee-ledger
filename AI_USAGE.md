@@ -24,7 +24,7 @@
 Nothing was accepted on the strength of "it compiles". Every financial rule has an automated test
 against **real PostgreSQL**:
 
-- `dotnet test`: 49 tests, all passing, including 20 simultaneous payments on one student, 60
+- `dotnet test`: 48 tests, all passing, including 20 simultaneous payments on one student, 60
   concurrent payments through two separate API hosts, concurrent duplicate idempotency keys,
   concurrent double reversals, and the 17/18 December report example with a controllable clock.
 - Manual API smoke test with `curl` for every endpoint, plus a direct `UPDATE payments …` in
@@ -44,6 +44,23 @@ against **real PostgreSQL**:
 | `appsettings.json` binds to `http://localhost:8080`, which would make the API unreachable inside a container. | Review of the Docker setup. | The Dockerfile sets `Urls=http://+:8080`. |
 | docker-compose originally published PostgreSQL on host port 5432, which clashes with a locally installed PostgreSQL. | Review against the local setup. | Published on 5433 instead. |
 | Link-styled buttons rendered student names in uppercase ("RAHIM"). | Screenshot review. | Disabled uppercase button text in the MUI theme. |
+
+## Simplification pass
+
+After the first version was working, I asked for the UI and code to be simplified to what I would
+realistically write and maintain myself. The AI rewrote the frontend into plain MUI pages (top
+bar instead of a side drawer, no dashboard, no TanStack Query or icon package, `fetch` +
+`useEffect` per page) and trimmed the backend (removed the dashboard endpoint, the `X-Instance`
+header, the Redis tuning options, the branch-code retry loop and most XML doc comments). The
+financial rules (row lock, gap-free receipts, idempotency, 409/422 responses, Dhaka-day report)
+were not changed, and all 49 tests were re-run and passed afterwards.
+
+A second pass removed features the brief does not ask for: the fee preview endpoint
+(`/students/quote`) with its stale-preview 409 check, the receipt GET endpoint and print page,
+sharing existing courses between programs, the student-list filter and paging UI, and the
+backdated "received at" field in the UI (the API still accepts `receivedAt`). The test for the
+stale preview was deleted and the preview rounding test was rewritten to check the admitted
+student's ledger instead, leaving 48 tests, all passing.
 
 ## Known limits of the verification
 
