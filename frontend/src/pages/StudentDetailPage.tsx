@@ -1,393 +1,264 @@
-import { useMemo, useState } from 'react';
-import { Link as RouterLink, useLocation, useParams } from 'react-router-dom';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import {
   Alert,
-  AlertTitle,
-  Box,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
-  DialogContentText,
   DialogTitle,
-  FormControlLabel,
   Grid2 as Grid,
-  InputAdornment,
+  Paper,
   Stack,
-  Switch,
   Table,
   TableBody,
   TableCell,
-  TableContainer,
-  TableFooter,
   TableHead,
   TableRow,
   TextField,
-  Tooltip,
   Typography,
 } from '@mui/material';
-import { queryKeys, useStudent } from '../hooks/queries';
-import { useBranch } from '../hooks/useBranch';
-import { api, ApiError, newIdempotencyKey } from '../services/api';
-import { EmptyState, ErrorAlert, Loading, PageHeader, StatCard } from '../components/common';
-import { dhakaLocalInputToIso, formatDateTime, nowInDhakaLocalInput, taka } from '../utils/format';
-import type { LedgerPayment, Receipt, StudentLedger } from '../types/api';
-
-function useInvalidateFinancials(studentId: number) {
-  const queryClient = useQueryClient();
-  return () => {
-    queryClient.invalidateQueries({ queryKey: queryKeys.student(studentId) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.studentsAll });
-    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
-    queryClient.invalidateQueries({ queryKey: queryKeys.collectionsAll });
-  };
-}
-
-function PaymentForm({ student }: { student: StudentLedger }) {
-  const { selectedBranch } = useBranch();
-  const invalidate = useInvalidateFinancials(student.id);
-  const [amount, setAmount] = useState('');
-  const [backdate, setBackdate] = useState(false);
-  const [receivedAt, setReceivedAt] = useState(nowInDhakaLocalInput);
-  const [lastReceipt, setLastReceipt] = useState<Receipt | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  const amountNumber = /^\d+$/.test(amount.trim()) ? Number(amount) : NaN;
-  const amountError =
-    amount.trim() === ''
-      ? undefined
-      : !Number.isInteger(amountNumber) || amountNumber <= 0
-        ? 'Enter a whole taka amount greater than 0'
-        : amountNumber > student.due
-          ? `Cannot exceed the due of ${taka(student.due)}`
-          : undefined;
-
-  // One idempotency key per intended payment: a double click or a retry after a network error
-  // reuses it (server returns the original receipt); changing the payment details makes a new one.
-  const idempotencyKey = useMemo(
-    () => newIdempotencyKey(),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [amount, backdate, receivedAt, selectedBranch?.id, attempt],
-  );
-
-  const pay = useMutation({
-    mutationFn: () =>
-      api.receivePayment(
-        student.id,
-        {
-          branchId: selectedBranch!.id,
-          amount: amountNumber,
-          receivedAt: backdate ? dhakaLocalInputToIso(receivedAt) : undefined,
-        },
-        idempotencyKey,
-      ),
-    onSuccess: (receipt) => {
-      setLastReceipt(receipt);
-      setAmount('');
-      setBackdate(false);
-      setAttempt((a) => a + 1);
-      invalidate();
-    },
-    onError: (e) => {
-      if (e instanceof ApiError && (e.status === 422 || e.status === 409)) invalidate();
-    },
-  });
-
-  if (student.due <= 0) {
-    return (
-      <Alert severity="success">
-        <AlertTitle>Fully paid</AlertTitle>
-        This student has no outstanding due.
-        {lastReceipt && <ReceiptNotice receipt={lastReceipt} />}
-      </Alert>
-    );
-  }
-
-  const canSubmit = !!selectedBranch && !amountError && Number.isFinite(amountNumber) && !pay.isPending;
-
-  return (
-    <Box
-      component="form"
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (canSubmit) pay.mutate();
-      }}
-    >
-      <Stack gap={2}>
-        {!selectedBranch && <Alert severity="warning">Select your working branch in the header before receiving payments.</Alert>}
-        {selectedBranch && (
-          <Typography variant="body2" color="text.secondary">
-            Collecting at <strong>{selectedBranch.code} · {selectedBranch.name}</strong>
-          </Typography>
-        )}
-        <TextField
-          label="Amount"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))}
-          error={!!amountError}
-          helperText={amountError ?? `Due now: ${taka(student.due)}`}
-          slotProps={{
-            input: { startAdornment: <InputAdornment position="start">৳</InputAdornment> },
-            htmlInput: { inputMode: 'numeric' },
-          }}
-        />
-        <Stack direction="row" gap={1} flexWrap="wrap">
-          <Button size="small" variant="outlined" onClick={() => setAmount(String(student.due))}>
-            Full due ({taka(student.due)})
-          </Button>
-        </Stack>
-        <FormControlLabel
-          control={<Switch checked={backdate} onChange={(e) => setBackdate(e.target.checked)} />}
-          label="Money was received earlier"
-        />
-        {backdate && (
-          <TextField
-            type="datetime-local"
-            label="Received at (Bangladesh time)"
-            value={receivedAt}
-            onChange={(e) => setReceivedAt(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: nowInDhakaLocalInput() } }}
-            helperText="Cannot be in the future"
-          />
-        )}
-        {pay.error && <ErrorAlert error={pay.error} title="Payment not saved" />}
-        <Button type="submit" variant="contained" size="large" disabled={!canSubmit}>
-          {pay.isPending ? 'Saving payment…' : Number.isFinite(amountNumber) && !amountError ? `Receive ${taka(amountNumber)}` : 'Receive payment'}
-        </Button>
-        {lastReceipt && (
-          <Alert severity="success">
-            <ReceiptNotice receipt={lastReceipt} />
-          </Alert>
-        )}
-      </Stack>
-    </Box>
-  );
-}
-
-function ReceiptNotice({ receipt }: { receipt: Receipt }) {
-  return (
-    <Box>
-      Payment of <strong>{taka(receipt.amount)}</strong> saved. Receipt <strong>{receipt.receiptNumber}</strong>.{' '}
-      <Button size="small" component={RouterLink} to={`/receipts/${receipt.paymentId}`}>
-        View / print receipt
-      </Button>
-    </Box>
-  );
-}
-
-function ReverseDialog({ payment, studentId, onClose }: { payment: LedgerPayment; studentId: number; onClose: () => void }) {
-  const { selectedBranch } = useBranch();
-  const invalidate = useInvalidateFinancials(studentId);
-  const [reason, setReason] = useState('');
-  const [key] = useState(newIdempotencyKey);
-
-  const reverse = useMutation({
-    mutationFn: () => api.reversePayment(payment.id, { reason: reason.trim(), branchId: selectedBranch?.id }, key),
-    onSuccess: () => {
-      invalidate();
-      onClose();
-    },
-    onError: (e) => {
-      if (e instanceof ApiError && e.status === 409) invalidate();
-    },
-  });
-
-  return (
-    <Dialog open onClose={reverse.isPending ? undefined : onClose} fullWidth maxWidth="sm">
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (reason.trim() && !reverse.isPending) reverse.mutate();
-        }}
-      >
-        <DialogTitle>Reverse payment {payment.receiptNumber}</DialogTitle>
-        <DialogContent>
-          <DialogContentText mb={2}>
-            {taka(payment.amount)} received {formatDateTime(payment.receivedAt)} at {payment.branchName}. The original payment and
-            receipt stay in the history; the amount is added back to the student's due. A payment can only be reversed once.
-          </DialogContentText>
-          <TextField
-            autoFocus
-            fullWidth
-            multiline
-            minRows={2}
-            label="Reason (required)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            slotProps={{ htmlInput: { maxLength: 500 } }}
-            helperText={`${reason.length}/500`}
-          />
-          {reverse.error && <ErrorAlert error={reverse.error} title="Reversal not saved" />}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={onClose} disabled={reverse.isPending}>
-            Cancel
-          </Button>
-          <Button type="submit" color="error" variant="contained" disabled={!reason.trim() || reverse.isPending}>
-            {reverse.isPending ? 'Reversing…' : `Reverse ${taka(payment.amount)}`}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
-  );
-}
+import { api, errorText, newKey } from '../api';
+import { useBranch } from '../BranchContext';
+import { formatDateTime, taka } from '../utils';
+import type { Payment, Receipt, Student } from '../types';
 
 export default function StudentDetailPage() {
-  const { studentId } = useParams();
-  const id = Number(studentId);
-  const location = useLocation();
-  const { data: s, isLoading, error, refetch } = useStudent(id);
-  const [reversing, setReversing] = useState<LedgerPayment | null>(null);
+  const { id } = useParams();
+  const { branch } = useBranch();
+  const [student, setStudent] = useState<Student | null>(null);
+  const [loadError, setLoadError] = useState('');
 
-  if (!Number.isFinite(id)) return <Alert severity="error">Invalid student link.</Alert>;
-  if (isLoading) return <Loading />;
-  if (error || !s) return <ErrorAlert error={error} onRetry={() => refetch()} title="Could not load this student" />;
+  // payment form
+  const [amount, setAmount] = useState('');
+  const [paymentKey, setPaymentKey] = useState(newKey);
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState('');
+  const [lastReceipt, setLastReceipt] = useState<Receipt | null>(null);
+
+  // reverse dialog
+  const [reversing, setReversing] = useState<Payment | null>(null);
+  const [reason, setReason] = useState('');
+  const [reverseKey, setReverseKey] = useState(newKey);
+  const [reverseError, setReverseError] = useState('');
+
+  const load = useCallback(() => {
+    api
+      .get<Student>(`/students/${id}`)
+      .then(setStudent)
+      .catch((err) => setLoadError(errorText(err)));
+  }, [id]);
+
+  useEffect(load, [load]);
+
+  async function handlePay(e: React.FormEvent) {
+    e.preventDefault();
+    if (!branch) return;
+    setPaying(true);
+    setPayError('');
+    try {
+      const receipt = await api.post<Receipt>(
+        `/students/${id}/payments`,
+        { branchId: branch.id, amount: Number(amount) },
+        { 'Idempotency-Key': paymentKey },
+      );
+      setLastReceipt(receipt);
+      setAmount('');
+      setPaymentKey(newKey()); // next payment gets a new key
+      load();
+    } catch (err) {
+      // keep the same key, so pressing the button again is a safe retry
+      setPayError(errorText(err));
+      load();
+    } finally {
+      setPaying(false);
+    }
+  }
+
+  async function handleReverse() {
+    if (!reversing) return;
+    setReverseError('');
+    try {
+      await api.post(`/payments/${reversing.id}/reversal`, { reason, branchId: branch?.id }, { 'Idempotency-Key': reverseKey });
+      closeReverse();
+      load();
+    } catch (err) {
+      setReverseError(errorText(err));
+    }
+  }
+
+  function openReverse(p: Payment) {
+    setReversing(p);
+    setReason('');
+    setReverseError('');
+    setReverseKey(newKey());
+  }
+
+  function closeReverse() {
+    setReversing(null);
+  }
+
+  if (loadError) return <Alert severity="error">{loadError}</Alert>;
+  if (!student) return <p>Loading...</p>;
 
   return (
     <>
-      {(location.state as { admitted?: boolean } | null)?.admitted && (
-        <Alert severity="success" sx={{ mb: 2 }}>
-          Admission saved. You can receive the first payment now.
-        </Alert>
-      )}
-      <PageHeader
-        title={s.name}
-        subtitle={`#${s.id} · ${s.mobile} · ${s.programName} · admitted ${formatDateTime(s.admittedAt)} at ${s.admissionBranchName}`}
-        action={
-          <Button component={RouterLink} to="/students">
-            Back to students
-          </Button>
-        }
-      />
+      <Typography variant="h5">{student.name}</Typography>
+      <Typography color="text.secondary" mb={2}>
+        ID {student.id} | {student.mobile} | {student.programName} | Admitted {formatDateTime(student.admittedAt)} at{' '}
+        {student.admissionBranchName}
+      </Typography>
 
-      <Grid container spacing={2} mb={3}>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <StatCard label="Total fee" value={taka(s.totalFee)} />
-        </Grid>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <StatCard label={`Discount (${s.discountPercent}%)`} value={taka(s.discountAmount)} />
-        </Grid>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <StatCard label="Paid" value={taka(s.totalPaid)} tone="success" hint={s.totalReversed > 0 ? `${taka(s.totalReversed)} reversed` : undefined} />
-        </Grid>
-        <Grid size={{ xs: 6, md: 3 }}>
-          <StatCard label="Due" value={taka(s.due)} tone={s.due > 0 ? 'warning' : 'success'} hint={`of ${taka(s.netPayable)} payable`} />
-        </Grid>
-      </Grid>
+      <Paper sx={{ p: 2, mb: 3 }}>
+        <Stack direction="row" gap={4} flexWrap="wrap">
+          <div>Total fee: <b>{taka(student.totalFee)}</b></div>
+          <div>Discount ({student.discountPercent}%): <b>{taka(student.discountAmount)}</b></div>
+          <div>Payable: <b>{taka(student.netPayable)}</b></div>
+          <div>Paid: <b>{taka(student.totalPaid)}</b></div>
+          <div>
+            Due: <b style={{ color: student.due > 0 ? '#d32f2f' : '#2e7d32' }}>{taka(student.due)}</b>
+          </div>
+        </Stack>
+      </Paper>
 
       <Grid container spacing={3}>
-        <Grid size={{ xs: 12, md: 7 }}>
-          <Card variant="outlined" sx={{ mb: 3 }}>
-            <CardHeader
-              title="Course fees (locked at admission)"
-              titleTypographyProps={{ variant: 'subtitle1', fontWeight: 600 }}
-            />
-            <TableContainer>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Course</TableCell>
-                    <TableCell align="right">Fee</TableCell>
-                    <TableCell align="right">Discount</TableCell>
-                    <TableCell align="right">Payable</TableCell>
+        <Grid size={{ xs: 12, md: 8 }}>
+          <Typography variant="h6" mb={1}>
+            Courses
+          </Typography>
+          <Paper sx={{ mb: 3 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Course</TableCell>
+                  <TableCell align="right">Fee</TableCell>
+                  <TableCell align="right">Discount</TableCell>
+                  <TableCell align="right">Payable</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {student.courses.map((c) => (
+                  <TableRow key={c.courseId}>
+                    <TableCell>{c.courseName}</TableCell>
+                    <TableCell align="right">{taka(c.fee)}</TableCell>
+                    <TableCell align="right">{taka(c.discountAmount)}</TableCell>
+                    <TableCell align="right">{taka(c.netPayable)}</TableCell>
                   </TableRow>
-                </TableHead>
-                <TableBody>
-                  {s.courses.map((c) => (
-                    <TableRow key={c.courseId}>
-                      <TableCell>{c.courseName}</TableCell>
-                      <TableCell align="right">{taka(c.fee)}</TableCell>
-                      <TableCell align="right">{taka(c.discountAmount)}</TableCell>
-                      <TableCell align="right">{taka(c.netPayable)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, color: 'text.primary' }}>Total</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700, color: 'text.primary' }}>{taka(s.totalFee)}</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700, color: 'text.primary' }}>{taka(s.discountAmount)}</TableCell>
-                    <TableCell align="right" sx={{ fontWeight: 700, color: 'text.primary' }}>{taka(s.netPayable)}</TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
-            </TableContainer>
-          </Card>
+                ))}
+              </TableBody>
+            </Table>
+          </Paper>
 
-          <Card variant="outlined">
-            <CardHeader title="Payment history" titleTypographyProps={{ variant: 'subtitle1', fontWeight: 600 }} />
-            {s.payments.length === 0 ? (
-              <EmptyState>No payments yet.</EmptyState>
-            ) : (
-              <TableContainer>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Receipt</TableCell>
-                      <TableCell>Received</TableCell>
-                      <TableCell align="right">Amount</TableCell>
-                      <TableCell align="right">Action</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {s.payments.map((p) => (
-                      <TableRow key={p.id} sx={p.isReversed ? { bgcolor: 'action.hover' } : undefined}>
-                        <TableCell>
-                          <Button size="small" component={RouterLink} to={`/receipts/${p.id}`} sx={{ fontFamily: 'monospace', px: 0.5 }}>
-                            {p.receiptNumber}
-                          </Button>
-                          {p.reversal && (
-                            <Typography variant="caption" color="error" display="block">
-                              Reversed {formatDateTime(p.reversal.reversedAt)}: {p.reversal.reason}
-                            </Typography>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          {formatDateTime(p.receivedAt)}
-                          <Typography variant="caption" color="text.secondary" display="block">
-                            {p.branchName}
-                          </Typography>
-                        </TableCell>
-                        <TableCell align="right" sx={p.isReversed ? { textDecoration: 'line-through', color: 'text.secondary' } : undefined}>
-                          {taka(p.amount)}
-                        </TableCell>
-                        <TableCell align="right">
-                          {p.isReversed ? (
-                            <Chip size="small" label="Reversed" color="error" variant="outlined" />
-                          ) : (
-                            <Tooltip title="Reverse this payment (requires a reason)">
-                              <Button size="small" color="error" onClick={() => setReversing(p)}>
-                                Reverse
-                              </Button>
-                            </Tooltip>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </Card>
+          <Typography variant="h6" mb={1}>
+            Payments
+          </Typography>
+          <Paper>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Receipt No</TableCell>
+                  <TableCell>Date</TableCell>
+                  <TableCell>Branch</TableCell>
+                  <TableCell align="right">Amount</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {student.payments.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell>
+                      {p.receiptNumber}
+                      {p.reversal && (
+                        <div style={{ color: '#d32f2f', fontSize: 12 }}>
+                          Reversed on {formatDateTime(p.reversal.reversedAt)} - {p.reversal.reason}
+                        </div>
+                      )}
+                    </TableCell>
+                    <TableCell>{formatDateTime(p.receivedAt)}</TableCell>
+                    <TableCell>{p.branchName}</TableCell>
+                    <TableCell align="right" style={p.isReversed ? { textDecoration: 'line-through' } : undefined}>
+                      {taka(p.amount)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {!p.isReversed && (
+                        <Button size="small" color="error" onClick={() => openReverse(p)}>
+                          Reverse
+                        </Button>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {student.payments.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} align="center">
+                      No payments yet
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </Paper>
         </Grid>
 
-        <Grid size={{ xs: 12, md: 5 }}>
-          <Card variant="outlined" sx={{ position: { md: 'sticky' }, top: { md: 88 } }}>
-            <CardHeader title="Receive payment" titleTypographyProps={{ variant: 'subtitle1', fontWeight: 600 }} />
-            <CardContent sx={{ pt: 0 }}>
-              <PaymentForm key={s.id} student={s} />
-            </CardContent>
-          </Card>
+        <Grid size={{ xs: 12, md: 4 }}>
+          <Typography variant="h6" mb={1}>
+            Receive Payment
+          </Typography>
+          <Paper sx={{ p: 2 }}>
+            {student.due <= 0 ? (
+              <Alert severity="success">Fully paid. No due left.</Alert>
+            ) : (
+              <form onSubmit={handlePay}>
+                <Stack gap={2}>
+                  <Typography variant="body2">Branch: {branch?.name ?? '-'}</Typography>
+                  <TextField
+                    label="Amount"
+                    type="number"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    helperText={`Due: ${taka(student.due)}`}
+                    required
+                    slotProps={{ htmlInput: { min: 1, max: student.due, step: 1 } }}
+                  />
+                  {payError && <Alert severity="error">{payError}</Alert>}
+                  <Button type="submit" variant="contained" disabled={paying || !branch}>
+                    {paying ? 'Saving...' : 'Receive'}
+                  </Button>
+                </Stack>
+              </form>
+            )}
+            {lastReceipt && (
+              <Alert severity="success" sx={{ mt: 2 }}>
+                Saved. Receipt no <b>{lastReceipt.receiptNumber}</b>, due now {taka(lastReceipt.dueAfterPayment)}.
+              </Alert>
+            )}
+          </Paper>
         </Grid>
       </Grid>
 
-      {reversing && <ReverseDialog payment={reversing} studentId={s.id} onClose={() => setReversing(null)} />}
+      <Dialog open={!!reversing} onClose={closeReverse} fullWidth maxWidth="sm">
+        <DialogTitle>Reverse payment {reversing?.receiptNumber}</DialogTitle>
+        <DialogContent>
+          <Typography mb={2}>
+            Amount {reversing && taka(reversing.amount)} will be added back to the due. This can't be undone.
+          </Typography>
+          <TextField
+            label="Reason"
+            fullWidth
+            multiline
+            rows={2}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          {reverseError && <Alert severity="error" sx={{ mt: 2 }}>{reverseError}</Alert>}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeReverse}>Cancel</Button>
+          <Button color="error" variant="contained" disabled={!reason.trim()} onClick={handleReverse}>
+            Reverse
+          </Button>
+        </DialogActions>
+      </Dialog>
     </>
   );
 }
