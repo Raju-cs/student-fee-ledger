@@ -97,9 +97,9 @@ public class StudentsController : ControllerBase
     }
 
     [HttpGet]
-    public Task<PagedResult<StudentListItemDto>> List(string? search, bool? hasDue, int page = 1, int pageSize = 20,
+    public Task<PagedResult<StudentListItemDto>> List(string? search, int? branchId, bool? hasDue, int page = 1, int pageSize = 20,
         CancellationToken ct = default) =>
-        _students.ListAsync(search, hasDue, page, pageSize, ct);
+        _students.ListAsync(search, branchId, hasDue, page, pageSize, ct);
 
     [HttpGet("{studentId:long}")]
     public Task<StudentLedgerDto> Get(long studentId, CancellationToken ct) => _students.GetLedgerAsync(studentId, ct);

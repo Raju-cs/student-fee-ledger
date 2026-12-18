@@ -1,26 +1,37 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, Button, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from '@mui/material';
+import {
+  Alert, Button, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+} from '@mui/material';
 import { api, errorText } from '../api';
+import { useBranch } from '../BranchContext';
 import { taka } from '../utils';
 import type { StudentListItem } from '../types';
 
 export default function StudentsPage() {
   const navigate = useNavigate();
+  const { branches } = useBranch();
   const [search, setSearch] = useState('');
+  // 0 = all branches
+  const [branchId, setBranchId] = useState(0);
   const [students, setStudents] = useState<StudentListItem[]>([]);
   const [error, setError] = useState('');
 
   useEffect(() => {
     // wait a little after typing before calling the API
     const timer = setTimeout(() => {
+      const params = new URLSearchParams({ pageSize: '100', search: search.trim() });
+      if (branchId) params.set('branchId', String(branchId));
       api
-        .get<{ items: StudentListItem[] }>(`/students?pageSize=100&search=${encodeURIComponent(search.trim())}`)
-        .then((res) => setStudents(res.items))
+        .get<{ items: StudentListItem[] }>(`/students?${params}`)
+        .then((res) => {
+          setStudents(res.items);
+          setError('');
+        })
         .catch((err) => setError(errorText(err)));
     }, 300);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, branchId]);
 
   return (
     <>
@@ -31,13 +42,30 @@ export default function StudentsPage() {
         </Button>
       </Stack>
 
-      <TextField
-        size="small"
-        label="Search by name or mobile"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        sx={{ width: 320, mb: 2 }}
-      />
+      <Stack direction="row" spacing={2} mb={2}>
+        <TextField
+          size="small"
+          label="Search by name or mobile"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          sx={{ width: 320 }}
+        />
+        <TextField
+          select
+          size="small"
+          label="Branch"
+          value={branchId}
+          onChange={(e) => setBranchId(Number(e.target.value))}
+          sx={{ width: 220 }}
+        >
+          <MenuItem value={0}>All Branches</MenuItem>
+          {branches.map((b) => (
+            <MenuItem key={b.id} value={b.id}>
+              {b.code} - {b.name}
+            </MenuItem>
+          ))}
+        </TextField>
+      </Stack>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
@@ -48,6 +76,7 @@ export default function StudentsPage() {
               <TableCell>ID</TableCell>
               <TableCell>Name</TableCell>
               <TableCell>Mobile</TableCell>
+              <TableCell>Branch</TableCell>
               <TableCell>Program</TableCell>
               <TableCell align="right">Payable</TableCell>
               <TableCell align="right">Paid</TableCell>
@@ -60,6 +89,7 @@ export default function StudentsPage() {
                 <TableCell>{s.id}</TableCell>
                 <TableCell>{s.name}</TableCell>
                 <TableCell>{s.mobile}</TableCell>
+                <TableCell>{s.admissionBranchName}</TableCell>
                 <TableCell>{s.programName}</TableCell>
                 <TableCell align="right">{taka(s.netPayable)}</TableCell>
                 <TableCell align="right">{taka(s.totalPaid)}</TableCell>
@@ -68,7 +98,7 @@ export default function StudentsPage() {
             ))}
             {students.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} align="center">
+                <TableCell colSpan={8} align="center">
                   No students found
                 </TableCell>
               </TableRow>
