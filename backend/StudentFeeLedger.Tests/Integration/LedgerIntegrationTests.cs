@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using StudentFeeLedger.Infrastructure.Persistence;
@@ -333,6 +334,39 @@ public class DailyCollectionReportTests : IClassFixture<FakeClockLedgerApiFactor
         var other = await _client.CreateBranch();
         var dOther = await _client.GetOk($"/branches/{other}/collections?date=2026-12-18");
         Assert.Equal(0, dOther.GetProperty("reversalsTotal").GetInt64());
+    }
+
+    [Fact]
+    public async Task All_branches_report_combines_every_branch_and_single_branch_report_does_not()
+    {
+        var clock = _factory.FakeTime!;
+        clock.SetUtcNow(new DateTimeOffset(2027, 1, 5, 12, 0, 0, Dhaka).ToUniversalTime());
+
+        var branchA = await _client.CreateBranch();
+        var branchB = await _client.CreateBranch();
+        var (program, courses) = await _client.CreateProgram(50_000);
+        var student = await _client.Admit(branchA, program, courses);
+
+        await _client.Pay(student, branchA, 1_000);
+        var b = (await (await _client.Pay(student, branchB, 2_500)).ReadJson()).GetProperty("paymentId").GetInt64();
+        Assert.Equal(HttpStatusCode.Created, (await _client.Reverse(b, "Wrong amount")).StatusCode);
+
+        var all = await _client.GetOk("/collections?date=2027-01-05");
+        Assert.Equal(JsonValueKind.Null, all.GetProperty("branchId").ValueKind);
+        Assert.Equal(3_500, all.GetProperty("paymentsTotal").GetInt64());
+        Assert.Equal(2_500, all.GetProperty("reversalsTotal").GetInt64());
+        Assert.Equal(1_000, all.GetProperty("netCollection").GetInt64());
+        var paymentBranches = all.GetProperty("payments").EnumerateArray()
+            .Select(p => p.GetProperty("branchId").GetInt32()).ToList();
+        Assert.Equal(new[] { branchA, branchB }, paymentBranches);
+        Assert.Equal(branchB, all.GetProperty("reversals")[0].GetProperty("branchId").GetInt32());
+        Assert.False(string.IsNullOrEmpty(all.GetProperty("payments")[0].GetProperty("branchName").GetString()));
+
+        var onlyA = await _client.GetOk($"/branches/{branchA}/collections?date=2027-01-05");
+        Assert.Equal(1_000, onlyA.GetProperty("paymentsTotal").GetInt64());
+        Assert.Equal(0, onlyA.GetProperty("reversalsTotal").GetInt64());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.GetAsync("/collections?date=05-01-2027")).StatusCode);
     }
 
     [Fact]

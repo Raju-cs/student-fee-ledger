@@ -34,13 +34,29 @@ public class BranchesController : ControllerBase
 
     // GET /branches/1/collections?date=2026-12-17  (date is a Bangladesh calendar date)
     [HttpGet("{branchId:int}/collections")]
-    public Task<DailyCollectionDto> Collections(int branchId, [FromQuery] string? date, CancellationToken ct)
+    public Task<DailyCollectionDto> Collections(int branchId, [FromQuery] string? date, CancellationToken ct) =>
+        _reports.DailyCollectionAsync(branchId, ParseReportDate(date), ct);
+
+    internal static DateOnly ParseReportDate(string? date)
     {
         if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
             throw new RequestValidationException("date", "Provide the report date as YYYY-MM-DD.");
-
-        return _reports.DailyCollectionAsync(branchId, day, ct);
+        return day;
     }
+}
+
+[ApiController]
+[Route("collections")]
+public class CollectionsController : ControllerBase
+{
+    private readonly ReportService _reports;
+
+    public CollectionsController(ReportService reports) => _reports = reports;
+
+    // GET /collections?date=2026-12-17  (all branches together)
+    [HttpGet]
+    public Task<DailyCollectionDto> AllBranches([FromQuery] string? date, CancellationToken ct) =>
+        _reports.DailyCollectionAsync(null, BranchesController.ParseReportDate(date), ct);
 }
 
 [ApiController]
