@@ -80,6 +80,31 @@ public class AdmissionAndSetupTests : IClassFixture<LedgerApiFactory>
         var res = await _client.PostAsJsonAsync("/branches", new { name });
         Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
     }
+
+    [Fact]
+    public async Task Student_list_can_be_filtered_by_admission_branch()
+    {
+        var branchA = await _client.CreateBranch();
+        var branchB = await _client.CreateBranch();
+        var (program, courses) = await _client.CreateProgram(1_000);
+        var inA = await _client.Admit(branchA, program, courses);
+        var inB = await _client.Admit(branchB, program, courses);
+
+        var listA = await _client.GetOk($"/students?branchId={branchA}&pageSize=100");
+        var a = Assert.Single(listA.GetProperty("items").EnumerateArray());
+        Assert.Equal(inA, a.GetProperty("id").GetInt64());
+        Assert.Equal(branchA, a.GetProperty("admissionBranchId").GetInt32());
+        Assert.False(string.IsNullOrEmpty(a.GetProperty("admissionBranchName").GetString()));
+
+        var listB = await _client.GetOk($"/students?branchId={branchB}&pageSize=100");
+        Assert.Equal(inB, Assert.Single(listB.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt64());
+
+        // Without a branch filter, students from every branch are listed.
+        var all = await _client.GetOk("/students?pageSize=100");
+        var ids = all.GetProperty("items").EnumerateArray().Select(s => s.GetProperty("id").GetInt64()).ToList();
+        Assert.Contains(inA, ids);
+        Assert.Contains(inB, ids);
+    }
 }
 
 public class PaymentTests : IClassFixture<LedgerApiFactory>

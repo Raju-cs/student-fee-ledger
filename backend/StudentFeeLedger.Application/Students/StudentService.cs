@@ -45,12 +45,15 @@ public sealed class StudentService
         return await GetLedgerAsync(student.Id, ct);
     }
 
-    public async Task<PagedResult<StudentListItemDto>> ListAsync(string? search, bool? hasDue, int page, int pageSize, CancellationToken ct)
+    public async Task<PagedResult<StudentListItemDto>> ListAsync(string? search, int? branchId, bool? hasDue, int page, int pageSize, CancellationToken ct)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
         var students = _db.Students.AsNoTracking();
+
+        // A student belongs to the branch that admitted them.
+        if (branchId is not null) students = students.Where(s => s.AdmissionBranchId == branchId);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
