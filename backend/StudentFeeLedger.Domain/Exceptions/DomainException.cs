@@ -1,8 +1,6 @@
 namespace StudentFeeLedger.Domain.Exceptions;
 
-/// <summary>
-/// A business rule was violated (mapped to HTTP 422 by the API).
-/// </summary>
+// A business rule was violated (mapped to HTTP 422 by the API).
 public class DomainException : Exception
 {
     public string Code { get; }

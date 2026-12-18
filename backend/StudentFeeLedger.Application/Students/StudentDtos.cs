@@ -1,27 +1,14 @@
 namespace StudentFeeLedger.Application.Students;
 
-public sealed record AdmissionQuoteRequest(int? ProgramId, List<int>? CourseIds, decimal? DiscountPercent);
-
 public sealed record AdmitStudentRequest(
     string? Name,
     string? Mobile,
     int? BranchId,
     int? ProgramId,
     List<int>? CourseIds,
-    decimal? DiscountPercent,
-    // Optional: the net payable the cashier saw in the preview. If course fees changed in the
-    // meantime the admission is rejected with 409 so the cashier can review the new amounts.
-    long? ExpectedNetPayable);
+    decimal? DiscountPercent);
 
 public sealed record FeeLineDto(int CourseId, string CourseName, long Fee, long DiscountAmount, long NetPayable);
-
-public sealed record AdmissionQuoteDto(
-    int ProgramId,
-    decimal DiscountPercent,
-    long TotalFee,
-    long TotalDiscount,
-    long NetPayable,
-    IReadOnlyList<FeeLineDto> Courses);
 
 public sealed record StudentListItemDto(
     long Id,

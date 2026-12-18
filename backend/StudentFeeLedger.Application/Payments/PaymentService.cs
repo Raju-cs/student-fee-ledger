@@ -28,7 +28,7 @@ public sealed record ReceiptDto(
     long StudentNetPayable,
     ReversalDto? Reversal);
 
-/// <summary>Outcome of an idempotent command: <c>Replayed</c> is true when an earlier result was returned.</summary>
+// Replayed = true when the same Idempotency-Key was sent before and we returned the old result.
 public sealed record CommandResult<T>(T Value, bool Replayed);
 
 public sealed class PaymentService
@@ -42,11 +42,9 @@ public sealed class PaymentService
         _time = time;
     }
 
-    /// <summary>
-    /// Receives a payment. Due validation, receipt-number allocation and the insert run in one
-    /// transaction while holding the student's row lock, so concurrent cashiers (on any API
-    /// instance) cannot overpay, and receipt numbers stay unique, sequential and gap-free.
-    /// </summary>
+    // Everything happens in one transaction while holding the student row lock:
+    // check due -> take next receipt number -> insert. Two cashiers paying for the same student
+    // wait for each other, so the student can't be overpaid and receipt numbers have no gaps.
     public async Task<CommandResult<ReceiptDto>> ReceiveAsync(
         long studentId, ReceivePaymentRequest request, Guid? idempotencyKey, CancellationToken ct)
     {
@@ -120,10 +118,7 @@ public sealed class PaymentService
         return new CommandResult<ReceiptDto>(await GetReceiptAsync(paymentId, ct), replayed);
     }
 
-    /// <summary>
-    /// Reverses a payment. The original payment and receipt are kept; exactly one reversal per
-    /// payment is allowed (application check under the student lock + unique index).
-    /// </summary>
+    // The original payment stays as it is; we add a reversal row. Only one reversal per payment.
     public async Task<CommandResult<ReversalDto>> ReverseAsync(
         long paymentId, ReversePaymentRequest request, Guid? idempotencyKey, CancellationToken ct)
     {
@@ -197,7 +192,7 @@ public sealed class PaymentService
         return new CommandResult<ReversalDto>(dto, replayed);
     }
 
-    public async Task<ReceiptDto> GetReceiptAsync(long paymentId, CancellationToken ct) =>
+    private async Task<ReceiptDto> GetReceiptAsync(long paymentId, CancellationToken ct) =>
         await _db.Payments.AsNoTracking()
             .Where(p => p.Id == paymentId)
             .Select(p => new ReceiptDto(

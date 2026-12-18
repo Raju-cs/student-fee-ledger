@@ -7,8 +7,7 @@ namespace StudentFeeLedger.Application.Programs;
 
 public sealed record NewCourseRequest(string? Name, long? Fee);
 
-/// <summary>Create a program with new courses and/or existing courses (shared via ProgramCourses).</summary>
-public sealed record CreateProgramRequest(string? Name, List<NewCourseRequest>? Courses, List<int>? ExistingCourseIds);
+public sealed record CreateProgramRequest(string? Name, List<NewCourseRequest>? Courses);
 
 public sealed record UpdateCourseRequest(long? Fee);
 
@@ -57,12 +56,11 @@ public sealed class ProgramService
     {
         var name = request.Name?.Trim() ?? "";
         var newCourses = request.Courses ?? new List<NewCourseRequest>();
-        var existingIds = (request.ExistingCourseIds ?? new List<int>()).Distinct().ToList();
 
         var v = new Validator()
             .Check(name.Length > 0, "name", "Program name is required.")
             .Check(name.Length <= MaxNameLength, "name", $"Program name must be at most {MaxNameLength} characters.")
-            .Check(newCourses.Count + existingIds.Count > 0, "courses", "Add at least one course to the program.");
+            .Check(newCourses.Count > 0, "courses", "Add at least one course to the program.");
 
         for (var i = 0; i < newCourses.Count; i++)
         {
@@ -85,13 +83,8 @@ public sealed class ProgramService
         if (await _db.Programs.AnyAsync(p => p.Name.ToLower() == nameLower, ct))
             throw new ConflictException("program_name_taken", $"A program named '{name}' already exists.");
 
-        var existing = await _db.Courses.Where(c => existingIds.Contains(c.Id)).ToListAsync(ct);
-        if (existing.Count != existingIds.Count)
-            throw new RequestValidationException("existingCourseIds", "One or more existing courses were not found.");
-
         var now = _time.GetUtcNow();
         var program = TrainingProgram.Create(name, now);
-        foreach (var c in existing) program.AddCourse(c);
         foreach (var c in newCourses) program.AddCourse(Course.Create(c.Name!, c.Fee!.Value, now));
 
         _db.Programs.Add(program);
@@ -114,10 +107,8 @@ public sealed class ProgramService
                 .ToList());
     }
 
-    /// <summary>
-    /// Changes the current fee of a course. Existing admissions are unaffected because they
-    /// hold their own fee snapshot in StudentCourses.
-    /// </summary>
+    // Changes the current fee of a course. Existing admissions are unaffected because they
+    // hold their own fee snapshot in StudentCourses.
     public async Task<CourseDto> UpdateCourseAsync(int courseId, UpdateCourseRequest request, CancellationToken ct)
     {
         new Validator()

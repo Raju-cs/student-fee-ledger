@@ -1,10 +1,8 @@
 namespace StudentFeeLedger.Domain.Services;
 
-/// <summary>
-/// Business days are Bangladesh calendar days (Asia/Dhaka, UTC+06:00, no DST since 2009).
-/// Timestamps are stored in UTC; this class converts between instants and business dates
-/// independently of the server's local timezone.
-/// </summary>
+// Business days are Bangladesh calendar days (Asia/Dhaka, UTC+06:00, no DST since 2009).
+// Timestamps are stored in UTC; this class converts between instants and business dates
+// independently of the server's local timezone.
 public static class BusinessCalendar
 {
     public const string TimeZoneId = "Asia/Dhaka";
@@ -29,7 +27,7 @@ public static class BusinessCalendar
 
     public static DateTimeOffset ToBusinessTime(DateTimeOffset instant) => TimeZoneInfo.ConvertTime(instant, Zone);
 
-    /// <summary>Half-open UTC range [start, end) covering the given Bangladesh calendar day.</summary>
+    // Half-open UTC range [start, end) covering the given Bangladesh calendar day.
     public static (DateTimeOffset StartUtc, DateTimeOffset EndUtc) DayRangeUtc(DateOnly businessDate)
     {
         var localStart = businessDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);

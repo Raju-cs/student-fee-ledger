@@ -3,7 +3,7 @@ using StudentFeeLedger.Domain.Services;
 
 namespace StudentFeeLedger.Domain.Entities;
 
-/// <summary>A training program (named TrainingProgram to avoid clashing with the host's Program class).</summary>
+// A training program (named TrainingProgram to avoid clashing with the host's Program class).
 public class TrainingProgram
 {
     private readonly List<ProgramCourse> _programCourses = new();
@@ -36,7 +36,7 @@ public class Course
     public int Id { get; private set; }
     public string Name { get; private set; } = null!;
 
-    /// <summary>Current fee in whole taka. Existing admissions keep their own snapshot.</summary>
+    // Current fee in whole taka. Existing admissions keep their own snapshot.
     public long Fee { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }

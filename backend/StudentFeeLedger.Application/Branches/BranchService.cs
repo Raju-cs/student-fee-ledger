@@ -45,32 +45,29 @@ public sealed class BranchService
             .Check(code is null || ReceiptNumber.IsValidBranchCode(code), "code", "Branch code must be two digits between 01 and 99 (e.g. 01).")
             .ThrowIfInvalid();
 
-        var nameLower = name.ToLower();
-        if (await _db.Branches.AnyAsync(b => b.Name.ToLower() == nameLower, ct))
+        if (await _db.Branches.AnyAsync(b => b.Name.ToLower() == name.ToLower(), ct))
             throw new ConflictException("branch_name_taken", $"A branch named '{name}' already exists.");
 
-        // Auto-assigned codes can race with a concurrent create; the unique index decides and we retry.
-        for (var attempt = 0; ; attempt++)
+        // No code given: take the first free one (01, 02, ...).
+        code ??= await NextFreeCodeAsync(ct);
+        if (await _db.Branches.AnyAsync(b => b.Code == code, ct))
+            throw new ConflictException("branch_code_taken", $"Branch code {code} is already used by another branch.");
+
+        var branch = Branch.Create(code, name, _time.GetUtcNow());
+        _db.Branches.Add(branch);
+        try
         {
-            var assignedCode = code ?? await NextFreeCodeAsync(ct);
-            var branch = Branch.Create(assignedCode, name, _time.GetUtcNow());
-            _db.Branches.Add(branch);
-            try
-            {
-                await _db.SaveChangesAsync(ct);
-                await _cache.RemoveAsync(CacheKeys.Branches, ct);
-                return new BranchDto(branch.Id, branch.Code, branch.Name, branch.CreatedAt);
-            }
-            catch (Exception ex) when (_db.GetUniqueViolationConstraint(ex) is { } constraint)
-            {
-                _db.ResetTracking();
-                if (constraint == ConstraintNames.BranchName)
-                    throw new ConflictException("branch_name_taken", $"A branch named '{name}' already exists.");
-                if (constraint == ConstraintNames.BranchCode && code is not null)
-                    throw new ConflictException("branch_code_taken", $"Branch code {code} is already used by another branch.");
-                if (attempt >= 3) throw new ConflictException("branch_code_taken", "Could not allocate a branch code, please retry.");
-            }
+            await _db.SaveChangesAsync(ct);
         }
+        catch (Exception ex) when (_db.GetUniqueViolationConstraint(ex) is not null)
+        {
+            // Two branches created at the same moment with the same name or code.
+            _db.ResetTracking();
+            throw new ConflictException("branch_taken", "A branch with this name or code was just created. Please try again.");
+        }
+
+        await _cache.RemoveAsync(CacheKeys.Branches, ct);
+        return new BranchDto(branch.Id, branch.Code, branch.Name, branch.CreatedAt);
     }
 
     private async Task<string> NextFreeCodeAsync(CancellationToken ct)
@@ -81,6 +78,6 @@ public sealed class BranchService
             var candidate = i.ToString("00");
             if (!used.Contains(candidate)) return candidate;
         }
-        throw new ConflictException("branch_capacity", "All 99 branch codes are in use; the 10-digit receipt format cannot represent more branches.");
+        throw new ConflictException("branch_capacity", "All 99 branch codes are already used.");
     }
 }

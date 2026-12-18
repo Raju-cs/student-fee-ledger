@@ -47,7 +47,6 @@ services:
     <<: *api
     environment:
       <<: *api-env
-      InstanceName: api1
     ports:
       - "8080:8080"
 
@@ -55,7 +54,6 @@ services:
     <<: *api
     environment:
       <<: *api-env
-      InstanceName: api2
     ports:
       - "8081:8080"
 

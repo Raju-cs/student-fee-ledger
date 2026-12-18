@@ -7,10 +7,7 @@ using StudentFeeLedger.Domain.Entities;
 
 namespace StudentFeeLedger.Infrastructure.Persistence;
 
-/// <summary>
-/// Applies migrations (and optional demo seed data) at startup. Several API instances may start
-/// at the same time, so the work runs under a PostgreSQL advisory lock.
-/// </summary>
+// Runs migrations + demo seed on startup. Uses an advisory lock because both API containers start together.
 public sealed class DatabaseInitializer
 {
     private const long AdvisoryLockKey = 0x5346_4C00; // "SFL"

@@ -1,49 +1,60 @@
 import { useEffect, useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
-  Button,
-  Card,
-  CardHeader,
-  Chip,
-  Grid2 as Grid,
   MenuItem,
+  Paper,
   Stack,
   Table,
   TableBody,
   TableCell,
-  TableContainer,
   TableHead,
   TableRow,
   TextField,
+  Typography,
 } from '@mui/material';
-import { useDailyCollection } from '../hooks/queries';
-import { useBranch } from '../hooks/useBranch';
-import { EmptyState, ErrorAlert, Loading, PageHeader, StatCard } from '../components/common';
-import { formatBusinessDate, formatDateTime, taka, todayInDhaka } from '../utils/format';
+import { api, errorText } from '../api';
+import { useBranch } from '../BranchContext';
+import { formatDateTime, taka, todayInDhaka } from '../utils';
+import type { DailyCollection } from '../types';
 
 export default function CollectionsPage() {
-  const { branches, selectedBranch } = useBranch();
-  const [branchId, setBranchId] = useState<number | ''>(selectedBranch?.id ?? '');
-  const [date, setDate] = useState(todayInDhaka);
+  const { branches, branch } = useBranch();
+  const [branchId, setBranchId] = useState(0);
+  const [date, setDate] = useState(todayInDhaka());
+  const [report, setReport] = useState<DailyCollection | null>(null);
+  const [error, setError] = useState('');
+
+  const selectedId = branchId || branch?.id || 0;
 
   useEffect(() => {
-    if (branchId === '' && selectedBranch) setBranchId(selectedBranch.id);
-  }, [branchId, selectedBranch]);
-
-  const { data, isLoading, error, refetch, isFetching } = useDailyCollection(branchId || undefined, date);
+    if (!selectedId || !date) return;
+    api
+      .get<DailyCollection>(`/branches/${selectedId}/collections?date=${date}`)
+      .then((r) => {
+        setReport(r);
+        setError('');
+      })
+      .catch((err) => setError(errorText(err)));
+  }, [selectedId, date]);
 
   return (
     <>
-      <PageHeader
-        title="Daily collection"
-        subtitle="Payments count on the day the money was received; reversals count on the day they were made, under the original branch. Days follow Bangladesh time."
-      />
-      <Stack direction={{ xs: 'column', sm: 'row' }} gap={2} mb={3}>
-        <TextField select size="small" label="Branch" value={branchId} onChange={(e) => setBranchId(Number(e.target.value))} sx={{ minWidth: 220 }}>
+      <Typography variant="h5" mb={2}>
+        Daily Collection
+      </Typography>
+
+      <Stack direction="row" gap={2} mb={3}>
+        <TextField
+          select
+          size="small"
+          label="Branch"
+          value={selectedId || ''}
+          onChange={(e) => setBranchId(Number(e.target.value))}
+          sx={{ width: 200 }}
+        >
           {branches.map((b) => (
             <MenuItem key={b.id} value={b.id}>
-              {b.code} · {b.name}
+              {b.code} - {b.name}
             </MenuItem>
           ))}
         </TextField>
@@ -53,118 +64,89 @@ export default function CollectionsPage() {
           label="Date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: todayInDhaka() } }}
+          slotProps={{ inputLabel: { shrink: true } }}
         />
-        <Stack direction="row" gap={1}>
-          <Button onClick={() => setDate(todayInDhaka())}>Today</Button>
-          <Button onClick={() => refetch()} disabled={isFetching}>
-            Refresh
-          </Button>
-        </Stack>
       </Stack>
 
-      {!branchId ? (
-        <Alert severity="info">Select a branch.</Alert>
-      ) : isLoading ? (
-        <Loading />
-      ) : error || !data ? (
-        <ErrorAlert error={error} onRetry={() => refetch()} title="Could not load the report" />
-      ) : (
+      {error && <Alert severity="error">{error}</Alert>}
+
+      {report && (
         <>
-          <Grid container spacing={2} mb={3}>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <StatCard label="Payments received" value={taka(data.paymentsTotal)} hint={`${data.paymentCount} payment(s)`} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <StatCard label="Reversals" value={taka(data.reversalsTotal)} hint={`${data.reversalCount} reversal(s)`} tone={data.reversalsTotal ? 'error' : undefined} />
-            </Grid>
-            <Grid size={{ xs: 12, sm: 4 }}>
-              <StatCard
-                label="Net movement"
-                value={taka(data.netCollection)}
-                hint={`${data.branchName} · ${formatBusinessDate(data.date)}`}
-                tone={data.netCollection < 0 ? 'error' : 'success'}
-              />
-            </Grid>
-          </Grid>
+          <Paper sx={{ p: 2, mb: 3 }}>
+            <Stack direction="row" gap={4}>
+              <div>Received: <b>{taka(report.paymentsTotal)}</b></div>
+              <div>Reversed: <b>{taka(report.reversalsTotal)}</b></div>
+              <div>Net: <b>{taka(report.netCollection)}</b></div>
+            </Stack>
+          </Paper>
 
-          <Card variant="outlined" sx={{ mb: 3 }}>
-            <CardHeader title="Payments received" titleTypographyProps={{ variant: 'subtitle1', fontWeight: 600 }} />
-            {data.payments.length === 0 ? (
-              <EmptyState>No payments received on this day.</EmptyState>
-            ) : (
-              <TableContainer>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Time</TableCell>
-                      <TableCell>Receipt</TableCell>
-                      <TableCell>Student</TableCell>
-                      <TableCell align="right">Amount</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {data.payments.map((p) => (
-                      <TableRow key={p.paymentId}>
-                        <TableCell>{formatDateTime(p.receivedAt)}</TableCell>
-                        <TableCell>
-                          <Button size="small" component={RouterLink} to={`/receipts/${p.paymentId}`} sx={{ fontFamily: 'monospace', px: 0.5 }}>
-                            {p.receiptNumber}
-                          </Button>
-                          {p.reversedLater && p.reversedAt && (
-                            <Chip size="small" variant="outlined" color="error" sx={{ ml: 1 }} label={`Reversed ${formatDateTime(p.reversedAt)}`} />
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Button size="small" component={RouterLink} to={`/students/${p.studentId}`} sx={{ px: 0.5 }}>
-                            {p.studentName}
-                          </Button>
-                        </TableCell>
-                        <TableCell align="right">{taka(p.amount)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </Card>
+          <Typography variant="h6" mb={1}>
+            Payments
+          </Typography>
+          <Paper sx={{ mb: 3 }}>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Time</TableCell>
+                  <TableCell>Receipt No</TableCell>
+                  <TableCell>Student</TableCell>
+                  <TableCell align="right">Amount</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {report.payments.map((p) => (
+                  <TableRow key={p.paymentId}>
+                    <TableCell>{formatDateTime(p.receivedAt)}</TableCell>
+                    <TableCell>
+                      {p.receiptNumber}
+                      {p.reversedLater && <span style={{ color: '#d32f2f' }}> (reversed later)</span>}
+                    </TableCell>
+                    <TableCell>{p.studentName}</TableCell>
+                    <TableCell align="right">{taka(p.amount)}</TableCell>
+                  </TableRow>
+                ))}
+                {report.payments.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={4} align="center">No payments</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </Paper>
 
-          <Card variant="outlined">
-            <CardHeader title="Reversals made" titleTypographyProps={{ variant: 'subtitle1', fontWeight: 600 }} />
-            {data.reversals.length === 0 ? (
-              <EmptyState>No reversals on this day.</EmptyState>
-            ) : (
-              <TableContainer>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Reversed at</TableCell>
-                      <TableCell>Original receipt</TableCell>
-                      <TableCell>Student</TableCell>
-                      <TableCell>Reason</TableCell>
-                      <TableCell align="right">Amount</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {data.reversals.map((r) => (
-                      <TableRow key={r.reversalId}>
-                        <TableCell>{formatDateTime(r.reversedAt)}</TableCell>
-                        <TableCell>
-                          <Button size="small" component={RouterLink} to={`/receipts/${r.paymentId}`} sx={{ fontFamily: 'monospace', px: 0.5 }}>
-                            {r.receiptNumber}
-                          </Button>
-                          <div style={{ fontSize: 12, color: '#666' }}>received {formatDateTime(r.originalReceivedAt)}</div>
-                        </TableCell>
-                        <TableCell>{r.studentName}</TableCell>
-                        <TableCell>{r.reason}</TableCell>
-                        <TableCell align="right">−{taka(r.amount)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
-            )}
-          </Card>
+          {/* reversals are shown on the day they were made, even if the payment was on an older day */}
+          <Typography variant="h6" mb={1}>
+            Reversals
+          </Typography>
+          <Paper>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Time</TableCell>
+                  <TableCell>Receipt No</TableCell>
+                  <TableCell>Student</TableCell>
+                  <TableCell>Reason</TableCell>
+                  <TableCell align="right">Amount</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {report.reversals.map((r) => (
+                  <TableRow key={r.reversalId}>
+                    <TableCell>{formatDateTime(r.reversedAt)}</TableCell>
+                    <TableCell>{r.receiptNumber}</TableCell>
+                    <TableCell>{r.studentName}</TableCell>
+                    <TableCell>{r.reason}</TableCell>
+                    <TableCell align="right">-{taka(r.amount)}</TableCell>
+                  </TableRow>
+                ))}
+                {report.reversals.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} align="center">No reversals</TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </Paper>
         </>
       )}
     </>

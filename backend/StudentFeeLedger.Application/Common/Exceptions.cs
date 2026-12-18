@@ -1,6 +1,6 @@
 namespace StudentFeeLedger.Application.Common;
 
-/// <summary>Malformed / invalid input (HTTP 400).</summary>
+// 400
 public sealed class RequestValidationException : Exception
 {
     public IReadOnlyDictionary<string, string[]> Errors { get; }
@@ -17,13 +17,13 @@ public sealed class RequestValidationException : Exception
     }
 }
 
-/// <summary>Resource not found (HTTP 404).</summary>
+// 404
 public sealed class NotFoundException : Exception
 {
     public NotFoundException(string message) : base(message) { }
 }
 
-/// <summary>State conflict such as a second reversal or duplicate name (HTTP 409).</summary>
+// 409, e.g. second reversal or duplicate name
 public sealed class ConflictException : Exception
 {
     public string Code { get; }
@@ -34,7 +34,7 @@ public sealed class ConflictException : Exception
     }
 }
 
-/// <summary>Collects field errors and throws a single <see cref="RequestValidationException"/>.</summary>
+// Collects field errors, then throws one RequestValidationException.
 public sealed class Validator
 {
     private readonly Dictionary<string, List<string>> _errors = new();
@@ -48,8 +48,6 @@ public sealed class Validator
         }
         return this;
     }
-
-    public bool HasErrors => _errors.Count > 0;
 
     public void ThrowIfInvalid()
     {

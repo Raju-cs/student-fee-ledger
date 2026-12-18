@@ -5,11 +5,7 @@ using StudentFeeLedger.Application.Common;
 
 namespace StudentFeeLedger.Infrastructure.Caching;
 
-/// <summary>
-/// Cache-aside over IDistributedCache (Redis in docker/production, in-memory when Redis is not
-/// configured). Cache failures are logged and treated as misses so Redis outages never break
-/// requests; the database remains the source of truth.
-/// </summary>
+// Cache-aside. If Redis is down we just log it and read from the database.
 public sealed class DistributedCacheService : ICacheService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

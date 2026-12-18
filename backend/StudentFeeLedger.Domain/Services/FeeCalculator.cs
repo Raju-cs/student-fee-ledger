@@ -13,16 +13,14 @@ public sealed record FeeBreakdown(
     long TotalDiscount,
     long NetPayable);
 
-/// <summary>
-/// Single source of truth for admission-time fee calculation.
-///
-/// Rules:
-///  * All money is whole taka (long).
-///  * discountPercent is 0..100 with at most two decimal places.
-///  * Total discount = round(totalFee * pct / 100) using midpoint-away-from-zero.
-///  * The rounded total discount is allocated to courses with the largest-remainder
-///    method so that course-wise discounts always sum exactly to the total discount.
-/// </summary>
+// Single source of truth for admission-time fee calculation.
+// 
+// Rules:
+// * All money is whole taka (long).
+// * discountPercent is 0..100 with at most two decimal places.
+// * Total discount = round(totalFee * pct / 100) using midpoint-away-from-zero.
+// * The rounded total discount is allocated to courses with the largest-remainder
+// method so that course-wise discounts always sum exactly to the total discount.
 public static class FeeCalculator
 {
     public const long MaxCourseFee = 10_000_000; // 1 crore taka per course; guards against absurd input/overflow

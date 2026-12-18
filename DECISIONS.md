@@ -9,7 +9,7 @@ Priority order throughout: **financial correctness → clarity for cashiers → 
 | Student vs enrollment | One student record is one admission into one program (the API is keyed by `studentId`: `/students/{id}/payments`). Enrollment data (branch, program, discount, totals) lives on `students`. Course snapshots live in `student_courses` (the plan's *EnrollmentCourses*). A person who enrolls again gets a new admission record. |
 | Mobile numbers | Bangladeshi mobiles only, normalised to `01XXXXXXXXX` (`+880…` and `880…` accepted). Not unique: siblings or re-admissions may share a number. |
 | Course fees | Whole taka, 1 to 10,000,000. Zero-fee courses are not allowed. |
-| Course sharing | A course can belong to several programs (`program_courses`). `POST /programs` accepts new courses and/or `existingCourseIds`. |
+| Courses | `POST /programs` creates the program together with its courses. The schema (`program_courses`) would allow sharing a course between programs, but the API does not expose it. |
 | Admission branch | The cashier's selected branch is recorded as the admitting branch. Payments can be taken at any branch. |
 | Backdated payments | `receivedAt` is optional and may be in the past (cash received earlier and entered later). It may not be in the future. A backdated payment does appear in that earlier day's report, because that is when the money was received. |
 | Reversal branch | The reversal is reported under the **original payment's branch**. The branch the cashier had selected is stored separately (`performed_at_branch_id`) for audit only. |
@@ -31,11 +31,9 @@ Priority order throughout: **financial correctness → clarity for cashiers → 
 - **Admission-time snapshot**: `students` stores total fee, discount and net payable, and
   `student_courses` stores course name, fee, discount and net per course. Current course fees
   are never used for existing students. CHECK constraints enforce `net = fee − discount`.
-- **Stale preview protection**: the admission screen sends the `expectedNetPayable` it showed.
-  If a fee changed in between, admission returns `409 fees_changed` instead of silently
-  charging a different amount.
-- All fee calculation happens in the backend (`FeeCalculator`). The React admission screen
-  displays the server's `/students/quote` result and does not duplicate the formula.
+- All fee calculation happens in the backend (`FeeCalculator`). The admission screen only shows
+  the sum of the selected course fees; the discounted amounts appear on the student page after
+  saving, so the rounding rule lives in one place.
 
 ## 3. Receipt numbers
 
@@ -146,8 +144,7 @@ simultaneously.
   one instance; multi-instance deployments (docker-compose) use Redis so invalidations are shared.
 - Known staleness window: an instance can repopulate the cache with a just-superseded value
   right after another instance invalidates it, until the TTL expires. This only affects the
-  *displayed* reference list. Admission always reads fees from PostgreSQL, and the
-  `expectedNetPayable` check catches the mismatch.
+  *displayed* reference list. Admission always reads fees from PostgreSQL.
 
 ## 9. Architecture
 
@@ -163,9 +160,10 @@ simultaneously.
   SQL locks, Redis.
 - **API**: thin controllers; a single `IExceptionHandler` maps exceptions to problem details
   (400 / 404 / 409 / 422).
-- **Frontend**: pages, a branch context (persisted per browser), TanStack Query for fetching and
-  invalidation, a typed API client that surfaces server messages and field errors, an error
-  boundary so a crash never shows a blank page, and a print stylesheet for receipts.
+- **Frontend**: kept deliberately plain. One file per screen, data loaded with `fetch` in
+  `useEffect`, a small API helper that shows the server's error message, a branch context
+  (saved in localStorage). No state library: the screens are
+  simple forms and tables, and reloading after each change is enough.
 
 ## 10. What I would add for production
 
