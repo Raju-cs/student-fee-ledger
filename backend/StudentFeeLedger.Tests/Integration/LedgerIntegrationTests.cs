@@ -62,25 +62,14 @@ public class AdmissionAndSetupTests : IClassFixture<LedgerApiFactory>
     }
 
     [Fact]
-    public async Task Admission_with_stale_preview_amount_is_rejected_with_409()
+    public async Task Admission_discount_uses_midpoint_away_from_zero_rounding()
     {
         var branch = await _client.CreateBranch();
-        var (program, courses) = await _client.CreateProgram(1_000);
-        var res = await _client.PostAsJsonAsync("/students", new
-        {
-            name = "X", mobile = "01712345678", branchId = branch, programId = program,
-            courseIds = courses, discountPercent = 0, expectedNetPayable = 999,
-        });
-        Assert.Equal(HttpStatusCode.Conflict, res.StatusCode);
-    }
-
-    [Fact]
-    public async Task Quote_uses_midpoint_away_from_zero_rounding()
-    {
         var (program, courses) = await _client.CreateProgram(1_001);
-        var quote = await _client.PostOk("/students/quote", new { programId = program, courseIds = courses, discountPercent = 50 });
-        Assert.Equal(501, quote.GetProperty("totalDiscount").GetInt64());
-        Assert.Equal(500, quote.GetProperty("netPayable").GetInt64());
+        var student = await _client.Admit(branch, program, courses, 50);
+        var ledger = await _client.GetOk($"/students/{student}");
+        Assert.Equal(501, ledger.GetProperty("discountAmount").GetInt64());
+        Assert.Equal(500, ledger.GetProperty("netPayable").GetInt64());
     }
 
     [Fact]

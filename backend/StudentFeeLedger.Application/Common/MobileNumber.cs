@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace StudentFeeLedger.Application.Common;
 
-/// <summary>Bangladeshi mobile numbers, normalised to the 11-digit local form 01XXXXXXXXX.</summary>
+// Bangladeshi mobile numbers, normalised to the 11-digit local form 01XXXXXXXXX.
 public static partial class MobileNumber
 {
     [GeneratedRegex("^01[3-9][0-9]{8}$")]
@@ -17,6 +17,6 @@ public static partial class MobileNumber
         return LocalFormat().IsMatch(digits) ? digits : null;
     }
 
-    /// <summary>Digits-only form used for partial searches.</summary>
+    // Digits-only form used for partial searches.
     public static string DigitsOnly(string input) => new(input.Where(char.IsDigit).ToArray());
 }

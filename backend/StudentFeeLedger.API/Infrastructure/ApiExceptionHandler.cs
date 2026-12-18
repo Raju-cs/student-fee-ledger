@@ -5,11 +5,7 @@ using StudentFeeLedger.Domain.Exceptions;
 
 namespace StudentFeeLedger.API.Infrastructure;
 
-/// <summary>
-/// Maps application/domain exceptions to RFC 7807 problem details:
-/// 400 invalid input, 404 not found, 409 conflict (e.g. second reversal), 422 business rule
-/// violation (e.g. overpayment, future receivedAt), 500 unexpected.
-/// </summary>
+// Turns our exceptions into problem details: 400 / 404 / 409 / 422, anything else is 500.
 public sealed class ApiExceptionHandler : IExceptionHandler
 {
     private readonly IProblemDetailsService _problemDetails;
@@ -49,24 +45,17 @@ public sealed class ApiExceptionHandler : IExceptionHandler
                 Title = "Business rule violated.",
                 Detail = d.Message,
             }, d.Code),
-            OperationCanceledException when httpContext.RequestAborted.IsCancellationRequested => WithCode(new ProblemDetails
-            {
-                Status = 499,
-                Title = "Request cancelled.",
-            }, "cancelled"),
             _ => WithCode(new ProblemDetails
             {
                 Status = StatusCodes.Status500InternalServerError,
                 Title = "Unexpected error.",
-                Detail = "Something went wrong while processing the request. No partial financial change was saved.",
+                Detail = "Something went wrong. Please try again.",
             }, "internal_error"),
         };
 
         if (problem.Status >= 500)
             _logger.LogError(exception, "Unhandled exception for {Method} {Path}", httpContext.Request.Method, httpContext.Request.Path);
 
-        problem.Instance = httpContext.Request.Path;
-        problem.Extensions["traceId"] = httpContext.TraceIdentifier;
         httpContext.Response.StatusCode = problem.Status ?? 500;
 
         return await _problemDetails.TryWriteAsync(new ProblemDetailsContext

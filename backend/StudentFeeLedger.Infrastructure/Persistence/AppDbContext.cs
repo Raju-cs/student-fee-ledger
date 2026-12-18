@@ -38,10 +38,7 @@ public sealed class AppDbContext : DbContext, IAppDbContext
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    /// <summary>
-    /// Financial records are append-only. A database trigger enforces the same rule; this check
-    /// fails fast with a clear message if application code ever tries to change them.
-    /// </summary>
+    // Payments, reversals and fee snapshots are never updated or deleted (there is a DB trigger for this too).
     private void GuardImmutableEntities()
     {
         foreach (var entry in ChangeTracker.Entries())

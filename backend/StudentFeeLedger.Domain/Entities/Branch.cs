@@ -7,7 +7,7 @@ public class Branch
 {
     public int Id { get; private set; }
 
-    /// <summary>Two-digit code (01..99) used as receipt-number prefix. Immutable once created.</summary>
+    // Two-digit code (01..99) used as receipt-number prefix. Immutable once created.
     public string Code { get; private set; } = null!;
 
     public string Name { get; private set; } = null!;
@@ -34,12 +34,10 @@ public class Branch
     }
 }
 
-/// <summary>
-/// One row per branch holding the last issued receipt sequence. It is incremented with
-/// UPDATE ... RETURNING inside the payment transaction, so the row lock serialises receipt
-/// issuance per branch across all API instances, and a rollback also rolls back the number
-/// (gap-free numbering).
-/// </summary>
+// One row per branch holding the last issued receipt sequence. It is incremented with
+// UPDATE ... RETURNING inside the payment transaction, so the row lock serialises receipt
+// issuance per branch across all API instances, and a rollback also rolls back the number
+// (gap-free numbering).
 public class BranchReceiptCounter
 {
     public int BranchId { get; private set; }

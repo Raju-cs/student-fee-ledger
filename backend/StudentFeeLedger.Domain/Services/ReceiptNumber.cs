@@ -2,11 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace StudentFeeLedger.Domain.Services;
 
-/// <summary>
-/// Receipt numbers are 10 digits: 2-digit branch code + 8-digit per-branch sequence.
-/// Example: branch "01", sequence 1 => "0100000001".
-/// Capacity: 99 branches (01..99), 99,999,999 receipts per branch.
-/// </summary>
+// Receipt numbers are 10 digits: 2-digit branch code + 8-digit per-branch sequence.
+// Example: branch "01", sequence 1 => "0100000001".
+// Capacity: 99 branches (01..99), 99,999,999 receipts per branch.
 public static partial class ReceiptNumber
 {
     public const int SequenceDigits = 8;

@@ -2,28 +2,26 @@ using StudentFeeLedger.Domain.Exceptions;
 
 namespace StudentFeeLedger.Domain.Entities;
 
-/// <summary>
-/// An immutable payment. Never updated or deleted (enforced in code and by a DB trigger);
-/// mistakes are corrected with a <see cref="PaymentReversal"/>.
-/// </summary>
+// An immutable payment. Never updated or deleted (enforced in code and by a DB trigger);
+// mistakes are corrected with a PaymentReversal.
 public class Payment
 {
     public long Id { get; private set; }
     public long StudentId { get; private set; }
 
-    /// <summary>Collecting branch. Reports and reversals are attributed to this branch.</summary>
+    // Collecting branch. Reports and reversals are attributed to this branch.
     public int BranchId { get; private set; }
 
     public string ReceiptNumber { get; private set; } = null!;
     public long Amount { get; private set; }
 
-    /// <summary>When the money was received (UTC). Drives the daily collection report.</summary>
+    // When the money was received (UTC). Drives the daily collection report.
     public DateTimeOffset ReceivedAt { get; private set; }
 
-    /// <summary>When the payment was recorded in the system (UTC, server clock).</summary>
+    // When the payment was recorded in the system (UTC, server clock).
     public DateTimeOffset RecordedAt { get; private set; }
 
-    /// <summary>Snapshot of the student's due immediately after this payment was recorded.</summary>
+    // Snapshot of the student's due immediately after this payment was recorded.
     public long DueAfterPayment { get; private set; }
 
     public Guid? IdempotencyKey { get; private set; }
@@ -34,10 +32,8 @@ public class Payment
 
     private Payment() { }
 
-    /// <summary>
-    /// Creates a payment. Caller must hold the student's financial lock and pass the due
-    /// computed inside the same transaction.
-    /// </summary>
+    // Creates a payment. Caller must hold the student's financial lock and pass the due
+    // computed inside the same transaction.
     public static Payment Receive(
         long studentId,
         int branchId,
@@ -71,7 +67,7 @@ public class Payment
     }
 }
 
-/// <summary>Reversal of a payment. At most one per payment (unique PaymentId).</summary>
+// Reversal of a payment. At most one per payment (unique PaymentId).
 public class PaymentReversal
 {
     public const int MaxReasonLength = 500;
@@ -80,10 +76,10 @@ public class PaymentReversal
     public long PaymentId { get; private set; }
     public string Reason { get; private set; } = null!;
 
-    /// <summary>When the reversal was recorded (UTC). Counted on this Bangladesh date.</summary>
+    // When the reversal was recorded (UTC). Counted on this Bangladesh date.
     public DateTimeOffset ReversedAt { get; private set; }
 
-    /// <summary>Branch selected by the cashier who performed the reversal (audit only).</summary>
+    // Branch selected by the cashier who performed the reversal (audit only).
     public int? PerformedAtBranchId { get; private set; }
 
     public Guid? IdempotencyKey { get; private set; }

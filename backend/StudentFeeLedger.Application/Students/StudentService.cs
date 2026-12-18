@@ -19,17 +19,6 @@ public sealed class StudentService
         _time = time;
     }
 
-    /// <summary>Server-side fee preview used by the admission screen (no data is saved).</summary>
-    public async Task<AdmissionQuoteDto> QuoteAsync(AdmissionQuoteRequest request, CancellationToken ct)
-    {
-        var v = new Validator();
-        ValidateProgramSelection(v, request.ProgramId, request.CourseIds, request.DiscountPercent);
-        v.ThrowIfInvalid();
-
-        var breakdown = await CalculateAsync(request.ProgramId!.Value, request.CourseIds!, request.DiscountPercent ?? 0m, ct);
-        return ToQuote(request.ProgramId.Value, breakdown);
-    }
-
     public async Task<StudentLedgerDto> AdmitAsync(AdmitStudentRequest request, CancellationToken ct)
     {
         var name = request.Name?.Trim() ?? "";
@@ -48,10 +37,6 @@ public sealed class StudentService
 
         // Fees are read from the database at this moment and frozen into the admission snapshot.
         var breakdown = await CalculateAsync(request.ProgramId!.Value, request.CourseIds!, request.DiscountPercent ?? 0m, ct);
-
-        if (request.ExpectedNetPayable is { } expected && expected != breakdown.NetPayable)
-            throw new ConflictException("fees_changed",
-                $"Course fees changed since the preview. The payable amount is now {breakdown.NetPayable:N0} taka. Please review and submit again.");
 
         var student = Student.Admit(name, mobile!, request.BranchId!.Value, request.ProgramId.Value, breakdown, _time.GetUtcNow());
         _db.Students.Add(student);
@@ -191,8 +176,4 @@ public sealed class StudentService
         var lines = courseIds.Select(id => new FeeLineInput(id, byId[id].Name, byId[id].Fee)).ToList();
         return FeeCalculator.Calculate(lines, discountPercent);
     }
-
-    private static AdmissionQuoteDto ToQuote(int programId, FeeBreakdown b) =>
-        new(programId, b.DiscountPercent, b.TotalFee, b.TotalDiscount, b.NetPayable,
-            b.Lines.Select(l => new FeeLineDto(l.CourseId, l.CourseName, l.Fee, l.DiscountAmount, l.NetPayable)).ToList());
 }

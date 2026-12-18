@@ -3,11 +3,7 @@ using StudentFeeLedger.Domain.Entities;
 
 namespace StudentFeeLedger.Application.Common;
 
-/// <summary>
-/// Persistence port used by the use cases. Implemented by Infrastructure (EF Core + PostgreSQL).
-/// The financial locking primitives are explicit so the application layer can express the
-/// required transaction boundaries without knowing SQL.
-/// </summary>
+// Implemented by AppDbContext in Infrastructure.
 public interface IAppDbContext
 {
     DbSet<Branch> Branches { get; }
@@ -22,26 +18,16 @@ public interface IAppDbContext
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Starts a READ COMMITTED transaction on the context's connection.</summary>
     Task<IAppTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Takes a row lock on the student (SELECT ... FOR UPDATE). All operations that change a
-    /// student's balance take this lock first, which serialises them across API instances.
-    /// Returns false when the student does not exist.
-    /// </summary>
+    // SELECT ... FOR UPDATE on the student row. Returns false if the student doesn't exist.
     Task<bool> LockStudentForUpdateAsync(long studentId, CancellationToken cancellationToken);
 
-    /// <summary>
-    /// Atomically increments and returns the branch receipt counter (UPDATE ... RETURNING).
-    /// The row stays locked until the surrounding transaction ends; rollback undoes the increment.
-    /// </summary>
+    // UPDATE ... RETURNING on the branch counter. A rollback gives the number back.
     Task<long> NextReceiptSequenceAsync(int branchId, CancellationToken cancellationToken);
 
-    /// <summary>Returns the violated unique constraint name if the exception is a unique violation.</summary>
     string? GetUniqueViolationConstraint(Exception exception);
 
-    /// <summary>Detaches all tracked entities (used after a failed save).</summary>
     void ResetTracking();
 }
 
@@ -51,7 +37,7 @@ public interface IAppTransaction : IAsyncDisposable
     Task RollbackAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>Cache for reference data only. Never used for balances, payments or receipt numbers.</summary>
+// Only for branches/programs. Never for balances or payments.
 public interface ICacheService
 {
     Task<T> GetOrCreateAsync<T>(string key, Func<CancellationToken, Task<T>> factory, TimeSpan ttl, CancellationToken cancellationToken);

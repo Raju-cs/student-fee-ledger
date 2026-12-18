@@ -3,10 +3,8 @@ using StudentFeeLedger.Domain.Services;
 
 namespace StudentFeeLedger.Domain.Entities;
 
-/// <summary>
-/// A student admission (one enrollment into one program). All financial values are an
-/// admission-time snapshot and never recalculated from current course fees.
-/// </summary>
+// A student admission (one enrollment into one program). All financial values are an
+// admission-time snapshot and never recalculated from current course fees.
 public class Student
 {
     private readonly List<StudentCourse> _courses = new();
@@ -65,7 +63,7 @@ public class Student
     }
 }
 
-/// <summary>Admission-time snapshot of a selected course (EnrollmentCourses).</summary>
+// Admission-time snapshot of a selected course (EnrollmentCourses).
 public class StudentCourse
 {
     public long Id { get; private set; }
